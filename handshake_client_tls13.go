@@ -114,6 +114,10 @@ func (hs *clientHandshakeStateTLS13) handshake() error {
 
 	c.handshakeState.Store(handshakeCompleted)
 
+	// Enable kernel TLS if possible
+	if err := c.setupKernelTLS(c.cipherSuite); err != nil {
+		return err
+	}
 	return nil
 }
 

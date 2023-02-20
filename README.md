@@ -4,6 +4,7 @@ This repository is an extension of the golang standard library [crypto/go](https
 
 # Currently implements more TLS functions than the standard library
 
+- Kernel TLS (Beta)
 - TLS 1.3 0RTT (Early Data) [ONLY FOR SERVER]
 - Compressed certificate
 - Application-Layer Protocol Settings (ALPS)
@@ -15,10 +16,22 @@ This repository is an extension of the golang standard library [crypto/go](https
 
 # TODO
 
+- TLS 1.3 AES 128 CCM
 - TLS 1.3 0RTT (Early Data) [Client side]
 - QUIC QTLS
+
+# Kernel TLS (Beta)
+
+Usage
+
+```
+modprobe tls
+export GOKTLS=1
+go run <CMD>
+```
 
 # Special thanks
 
 - [uTLS](https://github.com/refraction-networking/utls)
 - [Cloudflare tls-tris](https://github.com/cloudflare/tls-tris)
+- [goktls](https://github.com/secure-for-ai/goktls/)
