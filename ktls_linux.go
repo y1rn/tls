@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
 
+	"github.com/blang/semver/v4"
 	"golang.org/x/sys/unix"
 )
 
@@ -80,54 +80,38 @@ func init() {
 		return
 	}
 
-	var buf [65]byte
-	for i, b := range uname.Release {
-		buf[i] = byte(b)
-	}
-	release := string(buf[:])
-	if i := strings.Index(release, "\x00"); i != -1 {
-		release = release[:i]
-	}
-	majorRelease := release[:strings.Index(release, ".")]
-	minorRelease := strings.TrimLeft(release, majorRelease+".")
-	minorRelease = minorRelease[:strings.Index(minorRelease, ".")]
-	major, err := strconv.Atoi(majorRelease)
+	kernelVersion, err := semver.Parse(strings.Trim(string(uname.Release[:]), "\x00"))
 	if err != nil {
-		Debugf("kTLS: parse major release failed %v", err)
-		return
-	}
-	minor, err := strconv.Atoi(minorRelease)
-	if err != nil {
-		Debugf("kTLS: parse minor release failed %v", err)
+		Debugf("kTLS: parse release failed %v", err)
 		return
 	}
 
-	Debugf("Kernel Version: %s", release)
+	Debugf("Kernel Version: %s", kernelVersion.String())
 
-	if (major == 4 && minor >= 13) || major > 4 {
+	if kernelVersion.GTE(semver.MustParse("4.13")) {
 		kTLSSupportTX = true
 		kTLSSupportAESGCM128 = true
 	}
 
-	if (major == 4 && minor >= 17) || major > 4 {
+	if kernelVersion.GTE(semver.MustParse("4.17")) {
 		kTLSSupportRX = true
 	}
 
-	if (major == 5 && minor >= 1) || major > 5 {
+	if kernelVersion.GTE(semver.MustParse("5.1")) {
 		kTLSSupportAESGCM256 = true
 		kTLSSupportTLS13TX = true
 	}
 
-	if (major == 5 && minor >= 11) || major > 5 {
+	if kernelVersion.GTE(semver.MustParse("5.11")) {
 		kTLSSupportCHACHA20POLY1305 = true
 	}
 
-	if (major == 5 && minor >= 19) || major > 5 {
+	if kernelVersion.GTE(semver.MustParse("5.19")) {
 		kTLSSupportZEROCOPY = true
 		kTLSSupportTLS13RX = true
 	}
 
-	if major > 5 {
+	if kernelVersion.Major > 5 {
 		kTLSSupportNOPAD = true
 	}
 
