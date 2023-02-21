@@ -42,6 +42,7 @@ var (
 	// kTLSSupportAESGCM128 is true when kTLSSupport is true
 	kTLSSupportAESGCM128        bool
 	kTLSSupportAESGCM256        bool
+	kTLSSupportAESCCM128        bool
 	kTLSSupportCHACHA20POLY1305 bool
 
 	kTLSSupportTLS13TX bool
@@ -149,7 +150,7 @@ func (c *Conn) setupKernelTLS(cipherSuiteID uint16) error {
 		Debugln("try to enable kernel tls AES_256_GCM for tls 1.2")
 		return ktlsEnableAES(c, VersionTLS12, ktlsEnableAES256GCM, 32, c.in.key, c.out.key, c.in.iv, c.out.iv)
 	case TLS_ECDHE_ECDSA_WITH_AES_128_CCM_SHA256, TLS_RSA_WITH_AES_128_CCM_SHA256:
-		if !kTLSSupportCHACHA20POLY1305 {
+		if !kTLSSupportAESCCM128 {
 			return nil
 		}
 		Debugln("try to enable kernel tls AES_128_CCM for tls 1.2")
@@ -176,7 +177,7 @@ func (c *Conn) setupKernelTLS(cipherSuiteID uint16) error {
 		Debugln("try to enable kernel tls AES_256_GCM tls 1.3")
 		return ktlsEnableAES(c, VersionTLS13, ktlsEnableAES256GCM, 32, c.in.key, c.out.key, c.in.iv, c.out.iv)
 	case TLS_AES_128_CCM_SHA256:
-		if !kTLSSupportCHACHA20POLY1305 {
+		if !kTLSSupportAESCCM128 {
 			return nil
 		}
 		Debugln("try to enable kernel tls AES_128_CCM for tls 1.3")
