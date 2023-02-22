@@ -103,8 +103,16 @@ func init() {
 		kTLSSupportTLS13TX = true
 	}
 
+	if kernelVersion.GTE(semver.MustParse("5.2")) {
+		kTLSSupportAESCCM128 = true
+	}
+
 	if kernelVersion.GTE(semver.MustParse("5.11")) {
 		kTLSSupportCHACHA20POLY1305 = true
+	}
+
+	if kernelVersion.GTE(semver.MustParse("5.16")) {
+		// SM4_GCM, SM4_CCM (not supported)
 	}
 
 	if kernelVersion.GTE(semver.MustParse("5.19")) {
@@ -114,6 +122,10 @@ func init() {
 
 	if kernelVersion.Major > 5 {
 		kTLSSupportNOPAD = true
+	}
+
+	if kernelVersion.GTE(semver.MustParse("6.1")) {
+		// ARIA_128_GCM, ARIA_256_GCM
 	}
 
 	Debugln("======Supported Features======")
@@ -127,6 +139,7 @@ func init() {
 	Debugln("=========CipherSuites=========")
 	Debugf("kTLS AES-GCM-128: %v", kTLSSupportAESGCM128)
 	Debugf("kTLS AES-GCM-256: %v", kTLSSupportAESGCM256)
+	Debugf("kTLS AES-CCM-128: %v", kTLSSupportAESCCM128)
 	Debugf("kTLS CHACHA20POLY1305: %v", kTLSSupportCHACHA20POLY1305)
 }
 
