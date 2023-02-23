@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"strings"
 	"syscall"
@@ -44,6 +45,8 @@ var (
 	kTLSSupportAESGCM256        bool
 	kTLSSupportAESCCM128        bool
 	kTLSSupportCHACHA20POLY1305 bool
+	kTLSSupportARIAGCM128       bool
+	kTLSSupportARIAGCM256       bool
 
 	kTLSSupportTLS13TX bool
 	// TLS1.3 RX is buggy in kernel 5.15, got weird package lost
@@ -125,7 +128,8 @@ func init() {
 	}
 
 	if kernelVersion.GTE(semver.MustParse("6.1")) {
-		// ARIA_128_GCM, ARIA_256_GCM
+		kTLSSupportARIAGCM128 = true
+		kTLSSupportARIAGCM256 = true
 	}
 
 	Debugln("======Supported Features======")
@@ -141,67 +145,99 @@ func init() {
 	Debugf("kTLS AES-GCM-256: %v", kTLSSupportAESGCM256)
 	Debugf("kTLS AES-CCM-128: %v", kTLSSupportAESCCM128)
 	Debugf("kTLS CHACHA20POLY1305: %v", kTLSSupportCHACHA20POLY1305)
+	Debugf("kTLS ARIA-GCM-128: %v", kTLSSupportARIAGCM128)
+	Debugf("kTLS ARIA-GCM-256: %v", kTLSSupportARIAGCM256)
 }
 
-func (c *Conn) setupKernelTLS(cipherSuiteID uint16) error {
+func (c *Conn) setupKernelTLS(cipherSuite uint16) error {
 	if !kTLSSupport {
 		return nil
 	}
 
-	switch cipherSuiteID {
-	// Kernel TLS 1.2
-	case TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_128_GCM_SHA256:
-		if !kTLSSupportAESGCM128 {
+	var rwc syscall.RawConn
+	{
+		conn, ok := c.conn.(*net.TCPConn)
+		if !ok {
 			return nil
 		}
-		Debugln("try to enable kernel tls AES_128_GCM for tls 1.2")
-		return ktlsEnableAES(c, VersionTLS12, ktlsEnableAES128GCM, 16, c.in.key, c.out.key, c.in.iv, c.out.iv)
-	case TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_AES_256_GCM_SHA384:
-		if !kTLSSupportAESGCM256 {
-			return nil
-		}
-		Debugln("try to enable kernel tls AES_256_GCM for tls 1.2")
-		return ktlsEnableAES(c, VersionTLS12, ktlsEnableAES256GCM, 32, c.in.key, c.out.key, c.in.iv, c.out.iv)
-	case TLS_ECDHE_ECDSA_WITH_AES_128_CCM_SHA256, TLS_RSA_WITH_AES_128_CCM_SHA256:
-		if !kTLSSupportAESCCM128 {
-			return nil
-		}
-		Debugln("try to enable kernel tls AES_128_CCM for tls 1.2")
-		return ktlsEnableAES(c, VersionTLS12, ktlsEnableAES128CCM, 16, c.in.key, c.out.key, c.in.iv, c.out.iv)
 
-	case TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256:
-		if !kTLSSupportCHACHA20POLY1305 {
+		var err error
+		rwc, err = conn.SyscallConn()
+		if err != nil {
 			return nil
 		}
-		Debugln("try to enable kernel tls CHACHA20_POLY1305 for tls 1.2")
-		return ktlsEnableCHACHA20(c, VersionTLS12, c.in.key, c.out.key, c.in.iv, c.out.iv)
+	}
 
-	// Kernel TLS 1.3
-	case TLS_AES_128_GCM_SHA256:
-		if !kTLSSupportAESGCM128 || !kTLSSupportTLS13TX {
-			return nil
+	var in, out kernelCrypto
+	switch c.vers {
+	case VersionTLS12:
+		if kTLSSupportRX {
+			in = c.in.kernelCipher(cipherSuite)
 		}
-		Debugln("try to enable kernel tls AES_128_GCM for tls 1.3")
-		return ktlsEnableAES(c, VersionTLS13, ktlsEnableAES128GCM, 16, c.in.key, c.out.key, c.in.iv, c.out.iv)
-	case TLS_AES_256_GCM_SHA384:
-		if !kTLSSupportAESGCM256 || !kTLSSupportTLS13TX {
-			return nil
-		}
-		Debugln("try to enable kernel tls AES_256_GCM tls 1.3")
-		return ktlsEnableAES(c, VersionTLS13, ktlsEnableAES256GCM, 32, c.in.key, c.out.key, c.in.iv, c.out.iv)
-	case TLS_AES_128_CCM_SHA256:
-		if !kTLSSupportAESCCM128 {
-			return nil
-		}
-		Debugln("try to enable kernel tls AES_128_CCM for tls 1.3")
-		return ktlsEnableAES(c, VersionTLS13, ktlsEnableAES128CCM, 16, c.in.key, c.out.key, c.in.iv, c.out.iv)
 
-	case TLS_CHACHA20_POLY1305_SHA256:
-		if !kTLSSupportCHACHA20POLY1305 || !kTLSSupportTLS13TX {
-			return nil
+		if kTLSSupportTX {
+			out = c.out.kernelCipher(cipherSuite)
 		}
-		Debugln("try to enable kernel tls CHACHA20_POLY1305 for tls 1.3")
-		return ktlsEnableCHACHA20(c, VersionTLS13, c.in.key, c.out.key, c.in.iv, c.out.iv)
+
+	case VersionTLS13:
+		if kTLSSupportTLS13RX {
+			in = c.in.kernelCipher(cipherSuite)
+		}
+
+		if kTLSSupportTLS13TX {
+			out = c.out.kernelCipher(cipherSuite)
+		}
+	default:
+		return nil
+	}
+
+	var err, er error
+	err = rwc.Control(func(fd uintptr) {
+		er = syscall.SetsockoptString(int(fd), syscall.SOL_TCP, TCP_ULP, "tls")
+		if er != nil {
+			Debugln("kTLS: setsockopt(SOL_TCP, TCP_ULP) failed:", er)
+			return
+		}
+
+		if in != nil {
+			er = syscall.SetsockoptString(int(fd), SOL_TLS, TLS_RX, in.String())
+			if er != nil {
+				Debugf("kTLS: setsockopt(SOL_TLS, TLS_RX) failed: %s", er)
+				return
+			}
+
+			if kTLSSupportNOPAD {
+				er = syscall.SetsockoptInt(int(fd), SOL_TLS, TLS_RX_EXPECT_NO_PAD, 1)
+				if er != nil {
+					Debugf("kTLS: TLS_RX Expect No Pad not Enabled. Error: %s", er)
+					return
+				}
+				Debugln("kTLS: TLS_RX Expect No Pad Enabled")
+			}
+		}
+
+		if out != nil {
+			er = syscall.SetsockoptString(int(fd), SOL_TLS, TLS_TX, out.String())
+			if er != nil {
+				Debugf("kTLS: setsockopt(SOL_TLS, TLS_TX) failed: %s", er)
+				return
+			}
+
+			if kTLSSupportZEROCOPY {
+				er = syscall.SetsockoptInt(int(fd), SOL_TLS, TLS_TX_ZEROCOPY_RO, 1)
+				if er != nil {
+					Debugf("kTLS: TLS_TX Zerocopy Sendfile not Enabled. Error: %s", er)
+					return
+				}
+				Debugln("kTLS: TLS_TX Zerocopy Sendfile Enabled")
+			}
+		}
+	})
+	if er != nil {
+		return er
+	}
+	if err != nil {
+		return err
 	}
 	return nil
 }
@@ -217,7 +253,7 @@ func (c *Conn) readKernelRecord(handshakeState uint32) (typ recordType, data []b
 
 	var rwc syscall.RawConn
 	{
-		conn, ok := c.conn.(syscall.Conn)
+		conn, ok := c.conn.(*net.TCPConn)
 		if !ok {
 			err = errors.New("unsupported conn types")
 			return
@@ -253,11 +289,13 @@ func (c *Conn) readKernelRecord(handshakeState uint32) (typ recordType, data []b
 
 	er := rwc.Read(func(fd uintptr) bool {
 		flags := 0
+
 		n, err = recvmsg(fd, &msg, flags)
 		if err == unix.EAGAIN {
 			// data is not ready, goroutine will be parked
 			return false
 		}
+
 		// n should not be zero when err == nil
 		if err == nil && n == 0 {
 			err = io.EOF
@@ -273,13 +311,8 @@ func (c *Conn) readKernelRecord(handshakeState uint32) (typ recordType, data []b
 		return
 	}
 
-	if n < 0 {
-		n = 0
-		err = fmt.Errorf("unknown size received: %d", n)
-	}
-
-	if n == 0 {
-		data = data[:0]
+	if n <= 0 {
+		data = nil
 		return
 	}
 
@@ -312,7 +345,7 @@ func (c *Conn) writeKernelRecord(typ recordType, data []byte) (n int, err error)
 
 	var rwc syscall.RawConn
 	{
-		conn, ok := c.conn.(syscall.Conn)
+		conn, ok := c.conn.(*net.TCPConn)
 		if !ok {
 			err = errors.New("unsupported conn types")
 			return
@@ -344,11 +377,12 @@ func (c *Conn) writeKernelRecord(typ recordType, data []byte) (n int, err error)
 
 	ew := rwc.Write(func(fd uintptr) bool {
 		flags := 0
+
 		n, err = sendmsg(fd, &msg, flags)
 		if err == unix.EAGAIN {
-			// data is not ready, goroutine will be parked
 			return false
 		}
+
 		if err != nil {
 			Debugln("kTLS: sendmsg failed:", err)
 		}
@@ -383,37 +417,20 @@ func (c *Conn) WriteTo(w io.Writer) (n int64, err error) {
 		return io.Copy(w, &warppedConn{c})
 	}
 
-	// FIXME read at least one record for io.EOF and so on ?
-	//if conn, ok := w.(*net.TCPConn); ok {
-	//	buf := make([]byte, 16*1024)
-	//	n, err := ktlsReadRecord(conn, buf)
-	//	if err != nil {
-	//		wn, _ := w.Write(buf[:n])
-	//		return int64(wn), err
-	//	}
-	//	wn, err := w.Write(buf[:n])
-	//	if err != nil {
-	//		return int64(wn), err
-	//	}
-	//}
 	return io.Copy(w, c.conn)
 }
 
 func recvmsg(fd uintptr, msg *unix.Msghdr, flags int) (n int, err error) {
 	r0, _, e1 := unix.Syscall(unix.SYS_RECVMSG, fd, uintptr(unsafe.Pointer(msg)), uintptr(flags))
 	n = int(r0)
-	if e1 != 0 {
-		err = errnoErr(e1)
-	}
+	err = errnoErr(e1)
 	return
 }
 
 func sendmsg(fd uintptr, msg *unix.Msghdr, flags int) (n int, err error) {
 	r0, _, e1 := unix.Syscall(unix.SYS_SENDMSG, fd, uintptr(unsafe.Pointer(msg)), uintptr(flags))
 	n = int(r0)
-	if e1 != 0 {
-		err = errnoErr(e1)
-	}
+	err = errnoErr(e1)
 	return
 }
 

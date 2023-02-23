@@ -291,8 +291,7 @@ func (hc *halfConn) explicitNonceLen() int {
 			return c.BlockSize()
 		}
 		return 0
-	case kTLSCipher:
-		// never reached
+	case *kernelCipher:
 		return 0
 	default:
 		panic("unknown cipher type")
@@ -300,7 +299,7 @@ func (hc *halfConn) explicitNonceLen() int {
 }
 
 func (c *halfConn) usingKernel() (ok bool) {
-	_, ok = c.cipher.(kTLSCipher)
+	_, ok = c.cipher.(*kernelCipher)
 	return
 }
 
@@ -949,8 +948,7 @@ func (c *Conn) maxPayloadSizeForWrite(typ recordType) int {
 			// The MAC is appended before padding so affects the
 			// payload size directly.
 			payloadBytes -= c.out.mac.Size()
-		case kTLSCipher:
-			// never reached
+		case *kernelCipher:
 			payloadBytes -= kTLSOverhead
 
 		default:

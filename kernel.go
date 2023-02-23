@@ -18,8 +18,7 @@ func init() {
 		os.Getenv("GOKTLS") == "1"
 }
 
-// kTLSCipher is a placeholder to tell the record layer to skip wrapping.
-type kTLSCipher struct{}
+type kernelCipher struct{}
 
 type warppedConn struct {
 	io.ReadWriter
