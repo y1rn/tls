@@ -92,33 +92,33 @@ func init() {
 
 	Debugf("Kernel Version: %s", kernelVersion.String())
 
-	if kernelVersion.GTE(semver.MustParse("4.13")) {
+	if kernelVersion.GTE(semver.MustParse("4.13.0")) {
 		kTLSSupportTX = true
 		kTLSSupportAESGCM128 = true
 	}
 
-	if kernelVersion.GTE(semver.MustParse("4.17")) {
+	if kernelVersion.GTE(semver.MustParse("4.17.0")) {
 		kTLSSupportRX = true
 	}
 
-	if kernelVersion.GTE(semver.MustParse("5.1")) {
+	if kernelVersion.GTE(semver.MustParse("5.1.0")) {
 		kTLSSupportAESGCM256 = true
 		kTLSSupportTLS13TX = true
 	}
 
-	if kernelVersion.GTE(semver.MustParse("5.2")) {
+	if kernelVersion.GTE(semver.MustParse("5.2.0")) {
 		kTLSSupportAESCCM128 = true
 	}
 
-	if kernelVersion.GTE(semver.MustParse("5.11")) {
+	if kernelVersion.GTE(semver.MustParse("5.11.0")) {
 		kTLSSupportCHACHA20POLY1305 = true
 	}
 
-	if kernelVersion.GTE(semver.MustParse("5.16")) {
+	if kernelVersion.GTE(semver.MustParse("5.16.0")) {
 		// SM4_GCM, SM4_CCM (not supported)
 	}
 
-	if kernelVersion.GTE(semver.MustParse("5.19")) {
+	if kernelVersion.GTE(semver.MustParse("5.19.0")) {
 		kTLSSupportZEROCOPY = true
 		kTLSSupportTLS13RX = true
 	}
@@ -127,7 +127,7 @@ func init() {
 		kTLSSupportNOPAD = true
 	}
 
-	if kernelVersion.GTE(semver.MustParse("6.1")) {
+	if kernelVersion.GTE(semver.MustParse("6.1.0")) {
 		kTLSSupportARIAGCM128 = true
 		kTLSSupportARIAGCM256 = true
 	}
