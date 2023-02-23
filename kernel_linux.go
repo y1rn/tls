@@ -402,7 +402,7 @@ func (c *Conn) ReadFrom(r io.Reader) (n int64, err error) {
 	}
 
 	if !c.in.usingKernel() {
-		return io.Copy(c, &warppedConn{c})
+		return io.Copy(&warppedConn{c}, r)
 	}
 
 	return io.Copy(c.conn, r)
@@ -413,7 +413,7 @@ func (c *Conn) WriteTo(w io.Writer) (n int64, err error) {
 		return 0, err
 	}
 
-	if !c.out.usingKernel() {
+	if !c.out.usingKernel() || (c.vers == VersionTLS13 && !kTLSSupportZEROCOPY) {
 		return io.Copy(w, &warppedConn{c})
 	}
 
