@@ -6,48 +6,6 @@ package tls
 
 import "unsafe"
 
-const (
-	kTLS_CIPHER_AES_GCM_128_IV_SIZE   = 8
-	kTLS_CIPHER_AES_GCM_128_KEY_SIZE  = 16
-	kTLS_CIPHER_AES_GCM_128_SALT_SIZE = 4
-	kTLS_CIPHER_AES_GCM_128_TAG_SIZE  = 16
-
-	kTLS_CIPHER_AES_GCM_256_IV_SIZE   = 8
-	kTLS_CIPHER_AES_GCM_256_KEY_SIZE  = 32
-	kTLS_CIPHER_AES_GCM_256_SALT_SIZE = 4
-	kTLS_CIPHER_AES_GCM_256_TAG_SIZE  = 16
-
-	kTLS_CIPHER_AES_CCM_128_IV_SIZE   = 8
-	kTLS_CIPHER_AES_CCM_128_KEY_SIZE  = 16
-	kTLS_CIPHER_AES_CCM_128_SALT_SIZE = 4
-	kTLS_CIPHER_AES_CCM_128_TAG_SIZE  = 16
-
-	kTLS_CIPHER_CHACHA20_POLY1305_IV_SIZE   = 12
-	kTLS_CIPHER_CHACHA20_POLY1305_KEY_SIZE  = 32
-	kTLS_CIPHER_CHACHA20_POLY1305_SALT_SIZE = 0
-	kTLS_CIPHER_CHACHA20_POLY1305_TAG_SIZE  = 16
-
-	kTLS_CIPHER_SM4_GCM_IV_SIZE   = 8
-	kTLS_CIPHER_SM4_GCM_KEY_SIZE  = 16
-	kTLS_CIPHER_SM4_GCM_SALT_SIZE = 4
-	kTLS_CIPHER_SM4_GCM_TAG_SIZE  = 16
-
-	kTLS_CIPHER_SM4_CCM_IV_SIZE   = 8
-	kTLS_CIPHER_SM4_CCM_KEY_SIZE  = 16
-	kTLS_CIPHER_SM4_CCM_SALT_SIZE = 4
-	kTLS_CIPHER_SM4_CCM_TAG_SIZE  = 16
-
-	kTLS_CIPHER_ARIA_GCM_128_IV_SIZE   = 8
-	kTLS_CIPHER_ARIA_GCM_128_KEY_SIZE  = 16
-	kTLS_CIPHER_ARIA_GCM_128_SALT_SIZE = 4
-	kTLS_CIPHER_ARIA_GCM_128_TAG_SIZE  = 16
-
-	kTLS_CIPHER_ARIA_GCM_256_IV_SIZE   = 8
-	kTLS_CIPHER_ARIA_GCM_256_KEY_SIZE  = 32
-	kTLS_CIPHER_ARIA_GCM_256_SALT_SIZE = 4
-	kTLS_CIPHER_ARIA_GCM_256_TAG_SIZE  = 16
-)
-
 type kernelCrypto interface {
 	String() string
 }
@@ -69,7 +27,7 @@ type kernelCryptoAES128GCM struct {
 
 func (crypto *kernelCryptoAES128GCM) String() string {
 	crypto.cipher = 51
-	return string((*[unsafe.Sizeof(crypto)]byte)(unsafe.Pointer(crypto))[:])
+	return string((*[unsafe.Sizeof(*crypto)]byte)(unsafe.Pointer(crypto))[:])
 }
 
 var _ kernelCrypto = &kernelCryptoAES256GCM{}
@@ -84,7 +42,7 @@ type kernelCryptoAES256GCM struct {
 
 func (crypto *kernelCryptoAES256GCM) String() string {
 	crypto.cipher = 52
-	return string((*[unsafe.Sizeof(crypto)]byte)(unsafe.Pointer(crypto))[:])
+	return string((*[unsafe.Sizeof(*crypto)]byte)(unsafe.Pointer(crypto))[:])
 }
 
 var _ kernelCrypto = &kernelCryptoAES128CCM{}
@@ -99,7 +57,7 @@ type kernelCryptoAES128CCM struct {
 
 func (crypto *kernelCryptoAES128CCM) String() string {
 	crypto.cipher = 53
-	return string((*[unsafe.Sizeof(crypto)]byte)(unsafe.Pointer(crypto))[:])
+	return string((*[unsafe.Sizeof(*crypto)]byte)(unsafe.Pointer(crypto))[:])
 }
 
 var _ kernelCrypto = &kernelCryptoChacha20Poly1035{}
@@ -114,7 +72,7 @@ type kernelCryptoChacha20Poly1035 struct {
 
 func (crypto *kernelCryptoChacha20Poly1035) String() string {
 	crypto.cipher = 54
-	return string((*[unsafe.Sizeof(crypto)]byte)(unsafe.Pointer(crypto))[:])
+	return string((*[unsafe.Sizeof(*crypto)]byte)(unsafe.Pointer(crypto))[:])
 }
 
 var _ kernelCrypto = &kernelCryptoARIA128GCM{}
@@ -129,7 +87,7 @@ type kernelCryptoARIA128GCM struct {
 
 func (crypto *kernelCryptoARIA128GCM) String() string {
 	crypto.cipher = 57
-	return string((*[unsafe.Sizeof(crypto)]byte)(unsafe.Pointer(crypto))[:])
+	return string((*[unsafe.Sizeof(*crypto)]byte)(unsafe.Pointer(crypto))[:])
 }
 
 var _ kernelCrypto = &kernelCryptoARIA256GCM{}
@@ -144,7 +102,7 @@ type kernelCryptoARIA256GCM struct {
 
 func (crypto *kernelCryptoARIA256GCM) String() string {
 	crypto.cipher = 58
-	return string((*[unsafe.Sizeof(crypto)]byte)(unsafe.Pointer(crypto))[:])
+	return string((*[unsafe.Sizeof(*crypto)]byte)(unsafe.Pointer(crypto))[:])
 }
 
 func (hc *halfConn) kernelCipher(cipherSuite uint16) (kc kernelCrypto) {

@@ -124,13 +124,13 @@ func (hs *serverHandshakeState) handshake() error {
 	}
 
 	c.ekm = ekmFromMasterSecret(c.vers, hs.suite, hs.masterSecret, hs.clientHello.random, hs.hello.random)
+
+	// Enable kernel TLS if possible
+	if err := c.setupKernelTLS(c.cipherSuite); err != nil {
+		return err
+	}
+
 	c.handshakeState.Store(handshakeCompleted)
-
-// Enable kernel TLS if possible
-if err := c.setupKernelTLS(c.cipherSuite); err != nil {
-	return err
-}
-
 	return nil
 }
 
@@ -737,7 +737,7 @@ func (hs *serverHandshakeState) establishKeys() error {
 		clientCipher = hs.suite.aead(clientKey, clientIV)
 		serverCipher = hs.suite.aead(serverKey, serverIV)
 	}
-	
+
 	c.in.key, c.in.iv = clientKey, clientIV
 	c.out.key, c.out.iv = serverKey, serverIV
 	c.in.prepareCipherSpec(c.vers, clientCipher, clientHash)

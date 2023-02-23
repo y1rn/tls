@@ -556,13 +556,13 @@ func (hs *clientHandshakeState) handshake() error {
 	}
 
 	c.ekm = ekmFromMasterSecret(c.vers, hs.suite, hs.masterSecret, hs.hello.random, hs.serverHello.random)
-	c.handshakeState.Store(handshakeCompleted)
 
 	// Enable kernel TLS if possible
 	if err := c.setupKernelTLS(c.cipherSuite); err != nil {
 		return err
 	}
-
+	
+	c.handshakeState.Store(handshakeCompleted)
 	return nil
 }
 
