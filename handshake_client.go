@@ -533,6 +533,9 @@ func (hs *clientHandshakeState) handshake() error {
 		if _, err := c.flush(); err != nil {
 			return err
 		}
+		if err := c.setup(c.cipherSuite); err != nil {
+			return err
+		}
 	} else {
 		if err := hs.doFullHandshake(); err != nil {
 			return err
@@ -553,15 +556,12 @@ func (hs *clientHandshakeState) handshake() error {
 		if err := hs.readFinished(c.serverFinished[:]); err != nil {
 			return err
 		}
+		if err := c.setup(c.cipherSuite); err != nil {
+			return err
+		}
 	}
 
 	c.ekm = ekmFromMasterSecret(c.vers, hs.suite, hs.masterSecret, hs.hello.random, hs.serverHello.random)
-
-	// Enable kernel TLS if possible
-	if err := c.setupKernelTLS(c.cipherSuite); err != nil {
-		return err
-	}
-	
 	c.handshakeState.Store(handshakeCompleted)
 	return nil
 }

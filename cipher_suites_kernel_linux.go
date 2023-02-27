@@ -106,20 +106,12 @@ func (crypto *kernelCryptoARIA256GCM) String() string {
 }
 
 func (hc *halfConn) kernelCipher(cipherSuite uint16) (kc kernelCrypto) {
-	if !kTLSSupport {
-		return
-	}
-
 	if hc.version < VersionTLS12 {
 		return
 	}
 
 	switch cipherSuite {
 	case TLS_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256:
-		if !kTLSSupportAESGCM128 {
-			return
-		}
-
 		crypto := new(kernelCryptoAES128GCM)
 
 		crypto.version = hc.version
@@ -130,7 +122,7 @@ func (hc *halfConn) kernelCipher(cipherSuite uint16) (kc kernelCrypto) {
 
 		kc = crypto
 	case TLS_AES_256_GCM_SHA384, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384:
-		if !kTLSSupportAESGCM256 {
+		if !kernel.TLS_AESGCM256 {
 			return
 		}
 
@@ -144,7 +136,7 @@ func (hc *halfConn) kernelCipher(cipherSuite uint16) (kc kernelCrypto) {
 
 		kc = crypto
 	case TLS_AES_128_CCM_SHA256, TLS_RSA_WITH_AES_128_CCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_CCM_SHA256:
-		if !kTLSSupportAESCCM128 {
+		if !kernel.TLS_AESCCM128 {
 			return
 		}
 
@@ -158,7 +150,7 @@ func (hc *halfConn) kernelCipher(cipherSuite uint16) (kc kernelCrypto) {
 
 		kc = crypto
 	case TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256:
-		if !kTLSSupportCHACHA20POLY1305 {
+		if !kernel.TLS_CHACHA20 {
 			return
 		}
 
@@ -171,7 +163,7 @@ func (hc *halfConn) kernelCipher(cipherSuite uint16) (kc kernelCrypto) {
 
 		kc = crypto
 	case TLS_RSA_WITH_ARIA_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_ARIA_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_ARIA_128_GCM_SHA256:
-		if !kTLSSupportARIAGCM128 {
+		if !kernel.TLS_ARIAGCM {
 			return
 		}
 
@@ -185,7 +177,7 @@ func (hc *halfConn) kernelCipher(cipherSuite uint16) (kc kernelCrypto) {
 
 		kc = crypto
 	case TLS_RSA_WITH_ARIA_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_ARIA_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_ARIA_256_GCM_SHA384:
-		if !kTLSSupportARIAGCM256 {
+		if !kernel.TLS_ARIAGCM {
 			return
 		}
 

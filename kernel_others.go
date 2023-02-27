@@ -6,9 +6,9 @@
 
 package tls
 
-const kTLSOverhead = 0
+const kernelOverhead = 0
 
-func (c *Conn) setupKernelTLS(cipherSuiteID uint16) error {
+func (c *Conn) setup(cipherSuiteID uint16) error {
 	return nil
 }
 

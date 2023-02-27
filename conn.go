@@ -949,7 +949,7 @@ func (c *Conn) maxPayloadSizeForWrite(typ recordType) int {
 			// payload size directly.
 			payloadBytes -= c.out.mac.Size()
 		case *kernelCipher:
-			payloadBytes -= kTLSOverhead
+			payloadBytes -= kernelOverhead
 
 		default:
 			panic("unknown cipher type")

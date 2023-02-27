@@ -95,6 +95,9 @@ func (hs *serverHandshakeState) handshake() error {
 		if err := hs.readFinished(nil); err != nil {
 			return err
 		}
+		if err := c.setup(c.cipherSuite); err != nil {
+			return err
+		}
 	} else {
 		// The client didn't include a session ticket, or it wasn't
 		// valid so we do a full handshake.
@@ -121,15 +124,12 @@ func (hs *serverHandshakeState) handshake() error {
 		if _, err := c.flush(); err != nil {
 			return err
 		}
+		if err := c.setup(c.cipherSuite); err != nil {
+			return err
+		}
 	}
 
 	c.ekm = ekmFromMasterSecret(c.vers, hs.suite, hs.masterSecret, hs.clientHello.random, hs.hello.random)
-
-	// Enable kernel TLS if possible
-	if err := c.setupKernelTLS(c.cipherSuite); err != nil {
-		return err
-	}
-
 	c.handshakeState.Store(handshakeCompleted)
 	return nil
 }

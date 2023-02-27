@@ -6,17 +6,7 @@ package tls
 
 import (
 	"io"
-	"os"
-	"strings"
 )
-
-var kTLSEnabled bool
-
-func init() {
-	kTLSEnabled = strings.ToLower(os.Getenv("GOKTLS")) == "true" ||
-		strings.ToLower(os.Getenv("GOKTLS")) == "on" ||
-		os.Getenv("GOKTLS") == "1"
-}
 
 type kernelCipher struct{}
 

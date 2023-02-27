@@ -111,9 +111,7 @@ func (hs *clientHandshakeStateTLS13) handshake() error {
 	if _, err := c.flush(); err != nil {
 		return err
 	}
-
-	// Enable kernel TLS if possible
-	if err := c.setupKernelTLS(c.cipherSuite); err != nil {
+	if err := c.setup(c.cipherSuite); err != nil {
 		return err
 	}
 
