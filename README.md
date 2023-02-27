@@ -7,6 +7,7 @@ This repository is an extension of the golang standard library [crypto/go](https
 - AES CCM cipher
 - ARIA cipher
 - CEMALLIA cipher
+- Kernel TLS
 - TLS 1.3 0RTT (Early Data) [ONLY FOR SERVER]
 - Compressed certificate
 - Application-Layer Protocol Settings (ALPS)
@@ -29,3 +30,4 @@ This repository is an extension of the golang standard library [crypto/go](https
 
 - [uTLS](https://github.com/refraction-networking/utls)
 - [Cloudflare tls-tris](https://github.com/cloudflare/tls-tris)
+- [goktls](https://github.com/secure-for-ai/goktls/)
