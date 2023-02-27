@@ -7,6 +7,7 @@ This repository is an extension of the golang standard library [crypto/go](https
 - AES CCM cipher
 - ARIA cipher
 - CEMALLIA cipher
+- Kernel TLS
 - TLS 1.3 0RTT (Early Data) [ONLY FOR SERVER]
 - Compressed certificate
 - Application-Layer Protocol Settings (ALPS)
@@ -24,16 +25,6 @@ This repository is an extension of the golang standard library [crypto/go](https
 
 - TLS 1.3 0RTT (Early Data) [Client side]
 - QUIC QTLS
-
-# Kernel TLS (Beta)
-
-Usage
-
-```
-modprobe tls
-export GOKTLS=1
-go run <CMD>
-```
 
 # Special thanks
 
