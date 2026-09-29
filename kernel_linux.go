@@ -434,7 +434,12 @@ func (c *Conn) ReadFrom(r io.Reader) (int64, error) {
 		return n, err
 	}
 
-	return io.Copy(c.conn, r)
+	conn, ok := c.conn.(*net.TCPConn)
+	if !ok {
+		return io.Copy(c.conn, r)
+	}
+
+	return conn.ReadFrom(r)
 }
 
 func (c *Conn) WriteTo(w io.Writer) (int64, error) {
@@ -483,6 +488,8 @@ func (c *Conn) WriteTo(w io.Writer) (int64, error) {
 		n, err := io.Copy(w, c.conn)
 		written += n
 		switch {
+		case err == nil, errors.Is(err, io.EOF):
+			return written, err
 		case errors.Is(err, syscall.EINVAL):
 			// splice receive control msg or bad protocol version will return -EINVAL, but [internal/poll.Splice] cannot handle it correctly
 			// If first call spliceDrain return -EINVAL (bad protocol version), it will fallback to generic copy and never reached here
