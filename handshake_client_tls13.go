@@ -289,15 +289,15 @@ func (hs *clientHandshakeStateTLS13) processHelloRetryRequest() error {
 			break
 		}
 
-		chHash = hs.echContext.innerTranscript.Sum(nil)
-		hs.echContext.innerTranscript.Reset()
-		hs.echContext.innerTranscript.Write([]byte{typeMessageHash, 0, 0, uint8(len(chHash))})
-		hs.echContext.innerTranscript.Write(chHash)
-
 		if len(hs.serverHello.encryptedClientHello) != 8 {
 			hs.c.sendAlert(alertDecodeError)
 			return errors.New("tls: malformed encrypted client hello extension")
 		}
+
+		chHash = hs.echContext.innerTranscript.Sum(nil)
+		hs.echContext.innerTranscript.Reset()
+		hs.echContext.innerTranscript.Write([]byte{typeMessageHash, 0, 0, uint8(len(chHash))})
+		hs.echContext.innerTranscript.Write(chHash)
 
 		confTranscript := cloneHash(hs.echContext.innerTranscript, hs.suite.hash)
 		hrrHello := make([]byte, len(hs.serverHello.original))
@@ -527,6 +527,11 @@ func (hs *clientHandshakeStateTLS13) processServerHello() error {
 		return errors.New("tls: server sent a cookie in a normal ServerHello")
 	}
 
+	if hs.serverHello.selectedGroup != 0 {
+		c.sendAlert(alertDecodeError)
+		return errors.New("tls: malformed key_share extension")
+	}
+
 	// RFC 9849 permits this extension in HelloRetryRequest. A final
 	// ServerHello signals ECH acceptance in its random field.
 	if hs.serverHello.encryptedClientHello != nil {
@@ -537,11 +542,6 @@ func (hs *clientHandshakeStateTLS13) processServerHello() error {
 
 		c.sendAlert(alertIllegalParameter)
 		return errors.New("tls: server sent encrypted_client_hello extension in ServerHello")
-	}
-
-	if hs.serverHello.selectedGroup != 0 {
-		c.sendAlert(alertDecodeError)
-		return errors.New("tls: malformed key_share extension")
 	}
 
 	if hs.serverHello.serverShare.group == 0 {
@@ -708,15 +708,13 @@ func (hs *clientHandshakeStateTLS13) readServerParameters() error {
 		c.out.limit = hs.maxSentLimit
 	}
 
-	if !hs.hello.earlyData && encryptedExtensions.earlyData {
-		c.sendAlert(alertUnsupportedExtension)
-		return errors.New("tls: server sent an unexpected early_data extension")
-	}
-	if hs.hello.earlyData && !encryptedExtensions.earlyData {
-		c.rejectedEarlyData()
-		c.setWriteTrafficSecret(hs.suite, QUICEncryptionLevelHandshake, hs.handshakeSecret, hs.maxSentLimit)
-	}
-	if encryptedExtensions.earlyData {
+	switch {
+	case encryptedExtensions.earlyData:
+		if !hs.hello.earlyData {
+			c.sendAlert(alertIllegalParameter)
+			return errors.New("tls: server sent an unexpected early_data extension")
+		}
+
 		if hs.session.cipherSuite != c.cipherSuite {
 			c.sendAlert(alertHandshakeFailure)
 			return errors.New("tls: server accepted 0-RTT with the wrong cipher suite")
@@ -729,6 +727,9 @@ func (hs *clientHandshakeStateTLS13) readServerParameters() error {
 		c.clientProtocolSetting = hs.session.alpnClientSetting
 		c.serverProtocolSetting = hs.session.alpnServerSetting
 		hs.earlyData = true
+	case hs.hello.earlyData:
+		c.rejectedEarlyData()
+		c.setWriteTrafficSecret(hs.suite, QUICEncryptionLevelHandshake, hs.handshakeSecret, hs.maxSentLimit)
 	}
 
 	switch {
