@@ -1,0 +1,59 @@
+name: Sync and Release from gitlab.com/go-extension/tls
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write # 必须有写权限先可以 push 同发布 Release
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout GitHub repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Fetch, Merge and Tag
+        id: sync_step
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git remote add gitlab https://gitlab.com/go-extension/tls.git
+          git fetch gitlab --tags
+
+          DEFAULT_BRANCH="main"
+          git checkout "$DEFAULT_BRANCH"
+
+          OLD_HASH=$(git rev-parse HEAD)
+          # 如果你唔改代码想保持 hash 一致，将下面改为: git merge --ff-only "gitlab/$DEFAULT_BRANCH"
+          git merge "gitlab/$DEFAULT_BRANCH" --no-edit
+          NEW_HASH=$(git rev-parse HEAD)
+
+          if [ "$OLD_HASH" != "$NEW_HASH" ]; then
+            echo "updated=true" >> "$GITHUB_OUTPUT"
+            git push origin "$DEFAULT_BRANCH"
+
+            # 生成 Go 伪版本格式嘅 Tag（基于当前最新 commit）
+            COMMIT_TIME=$(TZ=UTC git show -s --format=%cd --date=format:'%Y%m%d%H%M%S' HEAD)
+            SHORT_HASH=$(git rev-parse --short=12 HEAD)
+            VERSION="v0.0.0-${COMMIT_TIME}-${SHORT_HASH}"
+
+            git tag "$VERSION"
+            git push origin "$VERSION"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          else
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        if: steps.sync_step.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.sync_step.outputs.version }}" --generate-notes
