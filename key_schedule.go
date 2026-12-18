@@ -15,9 +15,12 @@ import (
 	"io"
 
 	sm2ecdh "github.com/emmansun/gmsm/ecdh"
-	"gitlab.com/go-extension/ffdh"
+	"gitlab.com/CoiaPrant/lib/crypto/ffdh"
 	"gitlab.com/go-extension/tls/internal/tls13"
 )
+
+// This file contains the functions necessary to compute the TLS 1.3 key
+// schedule. See RFC 8446, Section 7.
 
 // nextTrafficSecret generates the next traffic secret, given the current one,
 // according to RFC 8446, Section 7.2.
@@ -60,7 +63,7 @@ type keySharePrivateKeys struct {
 }
 
 func kyberSharedSecret(mlkemSharedSecret, ciphertext []byte) []byte {
-	// Package mlkem768 implements ML-KEM, which compared to Kyber removed a
+	// Package mlkem implements ML-KEM, which compared to Kyber removed a
 	// final hashing step. Compute SHAKE-256(K || SHA3-256(c), 32) to match Kyber.
 	// See https://words.filippo.io/mlkem768/#bonus-track-using-a-ml-kem-implementation-as-kyber-v3.
 	h := sha3.NewSHAKE256()
@@ -483,9 +486,11 @@ func (ke *hybridKeyExchange) keyShare(rand io.Reader) (*keySharePrivateKeys, key
 	}
 	shareData := make([]byte, 0, len(shareDH.data)+len(shareKEM.data))
 	if ke.dhFirst {
-		shareData = append(shareDH.data, shareKEM.data...)
+		shareData = append(shareData, shareDH.data...)
+		shareData = append(shareData, shareKEM.data...)
 	} else {
-		shareData = append(shareKEM.data, shareDH.data...)
+		shareData = append(shareData, shareKEM.data...)
+		shareData = append(shareData, shareDH.data...)
 	}
 	return priv, keyShare{ke.id, shareData}, nil
 }
@@ -509,9 +514,11 @@ func (ke *hybridKeyExchange) keyShareGenerate(rand io.Reader, g keyGenerator) (*
 	}
 	shareData := make([]byte, 0, len(shareDH.data)+len(shareKEM.data))
 	if ke.dhFirst {
-		shareData = append(shareDH.data, shareKEM.data...)
+		shareData = append(shareData, shareDH.data...)
+		shareData = append(shareData, shareKEM.data...)
 	} else {
-		shareData = append(shareKEM.data, shareDH.data...)
+		shareData = append(shareData, shareKEM.data...)
+		shareData = append(shareData, shareDH.data...)
 	}
 	return priv, keyShare{ke.id, shareData}, nil
 }
@@ -541,11 +548,15 @@ func (ke *hybridKeyExchange) serverSharedSecret(rand io.Reader, clientKeyShare [
 	sharedKey := make([]byte, 0, len(sharedSecretDH)+len(sharedSecretKEM))
 	shareData := make([]byte, 0, len(shareDataDH)+len(shareDataKEM))
 	if ke.dhFirst {
-		sharedKey = append(sharedSecretDH, sharedSecretKEM...)
-		shareData = append(shareDH.data, shareKEM.data...)
+		sharedKey = append(sharedKey, sharedSecretDH...)
+		sharedKey = append(sharedKey, sharedSecretKEM...)
+		shareData = append(shareData, shareDH.data...)
+		shareData = append(shareData, shareKEM.data...)
 	} else {
-		sharedKey = append(sharedSecretKEM, sharedSecretDH...)
-		shareData = append(shareKEM.data, shareDH.data...)
+		sharedKey = append(sharedKey, sharedSecretKEM...)
+		sharedKey = append(sharedKey, sharedSecretDH...)
+		shareData = append(shareData, shareKEM.data...)
+		shareData = append(shareData, shareDH.data...)
 	}
 	return sharedKey, keyShare{ke.id, shareData}, nil
 }
@@ -574,9 +585,11 @@ func (ke *hybridKeyExchange) clientSharedSecret(priv *keySharePrivateKeys, serve
 
 	sharedKey := make([]byte, 0, len(sharedSecretDH)+len(sharedSecretKEM))
 	if ke.dhFirst {
-		sharedKey = append(sharedSecretDH, sharedSecretKEM...)
+		sharedKey = append(sharedKey, sharedSecretDH...)
+		sharedKey = append(sharedKey, sharedSecretKEM...)
 	} else {
-		sharedKey = append(sharedSecretKEM, sharedSecretDH...)
+		sharedKey = append(sharedKey, sharedSecretKEM...)
+		sharedKey = append(sharedKey, sharedSecretDH...)
 	}
 	return sharedKey, nil
 }

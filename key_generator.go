@@ -10,7 +10,7 @@ import (
 	"io"
 
 	sm2ecdh "github.com/emmansun/gmsm/ecdh"
-	"gitlab.com/go-extension/ffdh"
+	"gitlab.com/CoiaPrant/lib/crypto/ffdh"
 )
 
 var defaultKeyGenerator keyGenerator = &keyGeneratorIndependent{}
