@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # 必须有写权限先可以 push 同发布 Release
+  contents: write
 
 jobs:
   sync:
@@ -27,7 +27,7 @@ jobs:
           git remote add gitlab https://gitlab.com/go-extension/tls.git
           git fetch gitlab --tags
 
-          DEFAULT_BRANCH="main"
+          DEFAULT_BRANCH="master"
           git checkout "$DEFAULT_BRANCH"
 
           OLD_HASH=$(git rev-parse HEAD)
