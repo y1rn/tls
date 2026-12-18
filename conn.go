@@ -1146,21 +1146,33 @@ func (c *Conn) readFromUntil(r io.Reader, n int) error {
 		return nil
 	}
 	needs := n - c.rawInput.Len()
-	// There might be extra input waiting on the wire. Make a best effort
-	// attempt to fetch it so that it can be used in (*Conn).Read to
-	// "predict" closeNotify alerts.
-	// TODO(dmo): we use bytes.MinRead here because we used the buffer
-	// ReadFrom mechanism to avoid allocations, but we've hoisted this
-	// loop for performance. We really should use our own heuristic here
-	// for how much to read ahead.
-	c.rawInput.Grow(needs + bytes.MinRead)
+	// During the handshake, read the exact number of bytes needed for the
+	// current record so post-handshake records (e.g., TLS 1.3 NewSessionTicket)
+	// remain in the kernel socket buffer when kTLS RX is enabled in c.setup().
+	exact := !c.isHandshakeComplete.Load()
+	if exact {
+		c.rawInput.Grow(needs)
+	} else {
+		// There might be extra input waiting on the wire. Make a best effort
+		// attempt to fetch it so that it can be used in (*Conn).Read to
+		// "predict" closeNotify alerts.
+		// TODO(dmo): we use bytes.MinRead here because we used the buffer
+		// ReadFrom mechanism to avoid allocations, but we've hoisted this
+		// loop for performance. We really should use our own heuristic here
+		// for how much to read ahead.
+		c.rawInput.Grow(needs + bytes.MinRead)
+	}
 	for {
-		buf := c.rawInput.AvailableBuffer()[:c.rawInput.Available()]
-		n, err := r.Read(buf)
+		avail := c.rawInput.Available()
+		if exact && needs < avail {
+			avail = needs
+		}
+		buf := c.rawInput.AvailableBuffer()[:avail]
+		nr, err := r.Read(buf)
 		// This write is just to update the internal state of the
 		// rawInput bytes.Buffer. It cannot fail.
-		c.rawInput.Write(buf[:n])
-		needs -= n
+		c.rawInput.Write(buf[:nr])
+		needs -= nr
 		if needs <= 0 {
 			if err == io.EOF {
 				err = nil
@@ -1175,6 +1187,7 @@ func (c *Conn) readFromUntil(r io.Reader, n int) error {
 		}
 	}
 }
+
 
 // sendAlertLocked sends a TLS alert message.
 func (c *Conn) sendAlertLocked(err alert) error {
