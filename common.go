@@ -174,51 +174,87 @@ const (
 	FFDHE4096                CurveID = 258
 	FFDHE6144                CurveID = 259
 	FFDHE8192                CurveID = 260
+	MLKEM512                 CurveID = 512
 	MLKEM768                 CurveID = 513
 	MLKEM1024                CurveID = 514
+	SecP256r1MLKEM512        CurveID = 4585
+	MLKEM512X25519           CurveID = 4586
 	X25519MLKEM768           CurveID = 4588
 	SecP256r1MLKEM768        CurveID = 4587
 	SecP384r1MLKEM1024       CurveID = 4589
 	CurveSM2MLKEM768         CurveID = 4590
-	SecP384r1Kyber768OQS     CurveID = 12092
+	SecP384r1Kyber768OQS     CurveID = 12092 // not IANA assigned, used for early Microsoft Edge and liboqs
 	X25519Kyber768Draft00    CurveID = 25497
 	SecP256r1Kyber768Draft00 CurveID = 25498
 )
 
 func isECDHEKeyExchange(curve CurveID) bool {
-	return curve == X25519 || curve == CurveP256 || curve == CurveP384 || curve == CurveP521
+	switch curve {
+	case X25519:
+	case CurveP256, CurveP384, CurveP521:
+		// NIST curves
+	default:
+		return false
+	}
+	return true
 }
 
 func isTLS13OnlyKeyExchange(curve CurveID) bool {
 	switch curve {
-	case MLKEM768, MLKEM1024,
-		X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, CurveSM2MLKEM768,
-		X25519Kyber768Draft00, SecP256r1Kyber768Draft00,
-		SecP384r1Kyber768OQS:
-		return true
+	case MLKEM512, MLKEM768, MLKEM1024:
+		// ML-KEM only
+	case MLKEM512X25519, SecP256r1MLKEM512:
+		// ML-KEM-512 hybrid
+	case X25519MLKEM768, SecP256r1MLKEM768, CurveSM2MLKEM768:
+		// ML-KEM-768 hybrid
+	case SecP384r1MLKEM1024:
+		// ML-KEM-1024 hybrid
+	case X25519Kyber768Draft00, SecP256r1Kyber768Draft00:
+		// Kyber-768 hybrid
+	case SecP384r1Kyber768OQS:
+		// Kyber-768 hybrid (not IANA assigned)
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 func isPQKeyExchange(curve CurveID) bool {
 	switch curve {
-	case MLKEM768, MLKEM1024,
-		X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, CurveSM2MLKEM768,
-		X25519Kyber768Draft00, SecP256r1Kyber768Draft00,
-		SecP384r1Kyber768OQS:
-		return true
+	case MLKEM512, MLKEM768, MLKEM1024:
+		// ML-KEM only
+	case MLKEM512X25519, SecP256r1MLKEM512:
+		// ML-KEM-512 hybrid
+	case X25519MLKEM768, SecP256r1MLKEM768, CurveSM2MLKEM768:
+		// ML-KEM-768 hybrid
+	case SecP384r1MLKEM1024:
+		// ML-KEM-1024 hybrid
+	case X25519Kyber768Draft00, SecP256r1Kyber768Draft00:
+		// Kyber-768 hybrid
+	case SecP384r1Kyber768OQS:
+		// Kyber-768 hybrid (not IANA assigned)
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 func isHybridKeyExchange(curve CurveID) bool {
 	switch curve {
-	case X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, CurveSM2MLKEM768,
-		X25519Kyber768Draft00, SecP256r1Kyber768Draft00,
-		SecP384r1Kyber768OQS:
-		return true
+	case MLKEM512X25519, SecP256r1MLKEM512:
+		// ML-KEM-512 hybrid
+	case X25519MLKEM768, SecP256r1MLKEM768, CurveSM2MLKEM768:
+		// ML-KEM-768 hybrid
+	case SecP384r1MLKEM1024:
+		// ML-KEM-1024 hybrid
+	case X25519Kyber768Draft00, SecP256r1Kyber768Draft00:
+		// Kyber-768 hybrid
+	case SecP384r1Kyber768OQS:
+		// Kyber-768 hybrid (not IANA assigned)
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 // TLS 1.3 Key Share. See RFC 8446, Section 4.2.8.

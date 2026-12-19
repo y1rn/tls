@@ -8,10 +8,24 @@ import (
 	"crypto"
 	"crypto/mlkem"
 	"io"
+
+	libmlkem "gitlab.com/CoiaPrant/lib/crypto/mlkem"
 )
 
 type kemPrivateKeyGenerator func(rand io.Reader) (crypto.Decapsulator, error)
 type kemPublicKeyGenerator func(encapsulationKey []byte) (crypto.Encapsulator, error)
+
+func newMLKEMPrivateKey512(rand io.Reader) (crypto.Decapsulator, error) {
+	seed := make([]byte, libmlkem.SeedSize)
+	if _, err := io.ReadFull(rand, seed); err != nil {
+		return nil, err
+	}
+	return libmlkem.NewDecapsulationKey512(seed)
+}
+
+func newMLKEMPublicKey512(encapsulationKey []byte) (crypto.Encapsulator, error) {
+	return libmlkem.NewEncapsulationKey512(encapsulationKey)
+}
 
 func newMLKEMPrivateKey768(rand io.Reader) (crypto.Decapsulator, error) {
 	seed := make([]byte, mlkem.SeedSize)

@@ -13,11 +13,14 @@ go get gitlab.com/go-extension/tls
 - AES CCM cipher
 - ARIA cipher
 - CAMELLIA cipher
-- SM4 cipher, CurveSM2
 - Kernel TLS (KTLS)
 - Encrypt-then-MAC (RFC 7366)
 - TLS 1.3 0-RTT (Early Data)
+- TLS 1.3 SM4 cipher, CurveSM2 (RFC 8998)
 - TLS 1.3 FFDHE Key Exchange (RFC 7919)
+- TLS 1.3 Hybrid Kyber Key Exchange
+- TLS 1.3 Pure ML-KEM Key Exchange
+- TLS 1.3 Hybrid ML-KEM Key Exchange
 - TLS 1.3 Delegated Credential (RFC 9345)
 - Compressed certificate
 - Record Size Limit

@@ -18,10 +18,8 @@ github.com/puzpuzpuz/xsync/v4 v4.5.2 h1:VmAwXXAcQf7lm2JE1y8ErGxHAIiiMmrLkvogKaTp
 github.com/puzpuzpuz/xsync/v4 v4.5.2/go.mod h1:VJDmTCJMBt8igNxnkQd86r+8KUeN1quSfNKu5bLYFQo=
 github.com/rbqvq/go-internal v0.0.0-20260927144954-85efeaec562b h1:8gWG7gCw+xkqhc1xaWSdpqSO2OWbi7PtLRT2xbYl3Lc=
 github.com/rbqvq/go-internal v0.0.0-20260927144954-85efeaec562b/go.mod h1:DrUVZyrJU+txYW5/1kwtXQSMFio52ZOxX7yM1VHvnxs=
-gitlab.com/CoiaPrant/lib v0.0.0-20261218161545-b0098691beda h1:h3XAW+1xo0B7GKLXKhByhyxJU5dcTR4ZbpjUADf/fDs=
-gitlab.com/CoiaPrant/lib v0.0.0-20261218161545-b0098691beda/go.mod h1:2bkDx+R5mev3Zz8osLfVOWSBE1IADWI3nW0/789Xzdw=
-gitlab.com/CoiaPrant/lib v0.0.0-20261218175625-27f9e086c515 h1:PJU5qY4f6fhoLwW0O96ufkt7z5pv3sMLuPqtcAe7Sok=
-gitlab.com/CoiaPrant/lib v0.0.0-20261218175625-27f9e086c515/go.mod h1:2bkDx+R5mev3Zz8osLfVOWSBE1IADWI3nW0/789Xzdw=
+gitlab.com/CoiaPrant/lib v0.0.0-20261219163001-c25521dd6601 h1:gDgsMPoPvVDLbZJEydZ0VEtHbZRMMbNt/4By8syzh8w=
+gitlab.com/CoiaPrant/lib v0.0.0-20261219163001-c25521dd6601/go.mod h1:2bkDx+R5mev3Zz8osLfVOWSBE1IADWI3nW0/789Xzdw=
 gitlab.com/go-extension/hash v0.0.0-20250912170447-263d1d8375e4 h1:SMsGMMkGS9WBYrlbVsGyvky2InkWVhyPLRBwynzmxvI=
 gitlab.com/go-extension/hash v0.0.0-20250912170447-263d1d8375e4/go.mod h1:fgbJOB/r2jzfdhIdj6N0Hz6hahFqzSdU5TH1Hpoqq7c=
 gitlab.com/go-extension/io v0.0.0-20260929105507-614496a44375 h1:zgwiuhF56WkoIGk7SLRev5/u91hX2VFAiL7HlyXYIXw=
