@@ -315,21 +315,7 @@ func (hs *serverHandshakeState) processClientHello() error {
 		hs.hello.scts = hs.cert.SignedCertificateTimestamps
 	}
 
-	hs.ecdheOk, err = supportsECDHE(c.config, c.vers, hs.clientHello.supportedCurves, hs.clientHello.supportedPoints)
-	if err != nil {
-		c.sendAlert(alertMissingExtension)
-		return err
-	}
-
-	if hs.ecdheOk && len(hs.clientHello.supportedPoints) > 0 {
-		// Although omitting the ec_point_formats extension is permitted, some
-		// old OpenSSL version will refuse to handshake if not present.
-		//
-		// Per RFC 4492, section 5.1.2, implementations MUST support the
-		// uncompressed point format. See golang.org/issue/31943.
-		hs.hello.supportedPoints = []uint8{pointFormatUncompressed}
-	}
-
+	hs.ecdheOk = supportsECDHE(c.config, c.vers, hs.clientHello.supportedCurves, hs.clientHello.supportedPoints)
 	if priv, ok := hs.cert.PrivateKey.(crypto.Signer); ok {
 		switch priv.Public().(type) {
 		case *ecdsa.PublicKey:
@@ -397,35 +383,41 @@ func negotiateALPN(serverProtos, clientProtos []string, quic bool) (string, erro
 	return "", fmt.Errorf("tls: client requested unsupported application protocols (%q)", clientProtos)
 }
 
-// supportsECDHE returns whether ECDHE key exchanges can be used with this
+// supportsCurve returns whether ECDHE curve selection can proceed for this
 // pre-TLS 1.3 client.
-func supportsECDHE(c *Config, version uint16, supportedCurves []CurveID, supportedPoints []uint8) (bool, error) {
-	supportsCurve := slices.ContainsFunc(supportedCurves, func(curve CurveID) bool {
+func supportsCurve(c *Config, version uint16, supportedCurves []CurveID) bool {
+	// Per RFC 8422, Section 4, if the Supported Curves Extension is missing,
+	// the server may choose any supported curve. If supportedCurves is empty,
+	// the extension must be missing, as an empty extension body is rejected by
+	// the parser.
+	if len(supportedCurves) == 0 {
+		return true
+	}
+
+	return slices.ContainsFunc(supportedCurves, func(curve CurveID) bool {
 		return c.supportsCurve(version, curve)
 	})
+}
 
-	supportsPointFormat := false
-	offeredNonCompressedFormat := false
-	for _, pointFormat := range supportedPoints {
-		if pointFormat == pointFormatUncompressed {
-			supportsPointFormat = true
-			break
-		}
-
-		offeredNonCompressedFormat = true
+// supportsECDHE returns whether ECDHE key exchanges can be used with this
+// pre-TLS 1.3 client.
+func supportsECDHE(c *Config, version uint16, supportedCurves []CurveID, supportedPoints []uint8) bool {
+	if !supportsCurve(c, version, supportedCurves) {
+		return false
 	}
+
 	// Per RFC 8422, Section 5.1.2, if the Supported Point Formats extension is
 	// missing, uncompressed points are supported. If supportedPoints is empty,
 	// the extension must be missing, as an empty extension body is rejected by
 	// the parser. See https://go.dev/issue/49126.
 	switch {
 	case len(supportedPoints) == 0:
-		supportsPointFormat = true
-	case offeredNonCompressedFormat && !supportsPointFormat:
-		return false, errors.New("tls: client offered only incompatible point formats")
+		return true
+	case slices.Contains(supportedPoints, pointFormatUncompressed):
+		return true
+	default:
+		return false
 	}
-
-	return supportsCurve && supportsPointFormat, nil
 }
 
 func (hs *serverHandshakeState) pickCipherSuite() error {
@@ -439,7 +431,7 @@ func (hs *serverHandshakeState) pickCipherSuite() error {
 	case c.config.PreferCipherSuites:
 		preferenceOrder = configCipherSuites
 	default:
-		preferenceOrder = c.config.cipherSuites(hasAESGCMHardwareSupport && isAESGCMPreferred(hs.clientHello.cipherSuites))
+		preferenceOrder = c.config.cipherSuites(isAESGCMPreferred(hs.clientHello.cipherSuites))
 	}
 
 	for _, suiteID := range preferenceOrder {
@@ -585,6 +577,15 @@ func (hs *serverHandshakeState) doResumeHandshake() error {
 	// secret and it's potentially encrypted with the same key, to help the
 	// client avoid cross-connection tracking from a network observer.
 	hs.hello.ticketSupported = true
+	// We send the supportedPoints if using ECDHE, even though we don't send a ServerKeyExchange message.
+	if hs.suite.flags&suiteECDHE != 0 && len(hs.clientHello.supportedPoints) > 0 {
+		// Although omitting the ec_point_formats extension is permitted, some
+		// old OpenSSL version will refuse to handshake if not present.
+		//
+		// Per RFC 4492, section 5.1.2, implementations MUST support the
+		// uncompressed point format. See golang.org/issue/31943.
+		hs.hello.supportedPoints = []uint8{pointFormatUncompressed}
+	}
 	hs.finishedHash = newFinishedHash(c.vers, hs.suite)
 	hs.finishedHash.discardHandshakeBuffer()
 	if err := transcriptMsg(hs.clientHello, &hs.finishedHash); err != nil {
@@ -608,6 +609,15 @@ func (hs *serverHandshakeState) doFullHandshake() error {
 
 	if hs.clientHello.serverName != "" {
 		hs.hello.serverNameAck = true
+	}
+
+	if hs.suite.flags&suiteECDHE != 0 && len(hs.clientHello.supportedPoints) > 0 {
+		// Although omitting the ec_point_formats extension is permitted, some
+		// old OpenSSL version will refuse to handshake if not present.
+		//
+		// Per RFC 4492, section 5.1.2, implementations MUST support the
+		// uncompressed point format. See golang.org/issue/31943.
+		hs.hello.supportedPoints = []uint8{pointFormatUncompressed}
 	}
 
 	hs.hello.ticketSupported = hs.clientHello.ticketSupported && !c.config.SessionTicketsDisabled
@@ -780,7 +790,7 @@ func (hs *serverHandshakeState) doFullHandshake() error {
 		var sigType uint8
 		var sigHash crypto.Hash
 		if c.vers >= VersionTLS12 {
-			if !isSupportedSignatureAlgorithm(certVerify.signatureAlgorithm, certReq.supportedSignatureAlgorithms) {
+			if !isSupportedAlgorithm(certVerify.signatureAlgorithm, certReq.supportedSignatureAlgorithms) {
 				c.sendAlert(alertIllegalParameter)
 				return errors.New("tls: client certificate used with invalid signature algorithm")
 			}

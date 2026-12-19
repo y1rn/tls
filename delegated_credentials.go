@@ -17,6 +17,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -167,12 +168,12 @@ func parseDelegatedCredential(data []byte) (delegatedCredential DelegatedCredent
 
 // SupportedDelegatedCredentialAlgorithms returns the signature and hash algorithms that
 // the code advertises as supported in a TLS 1.3 ClientHello and in a TLS 1.3
-// CertificateRequest. This excludes 'rsa_pss_rsae_' and 'rsa_pkc1s_' algorithms.
+// CertificateRequest. This excludes 'rsa_pss_rsae_' and 'rsa_pkcs1_' algorithms.
 func SupportedDelegatedCredentialAlgorithms() []SignatureScheme {
-	return defaultSupportedSignatureAlgorithmsDC()
+	return defaultSignatureAlgorithmsDC(VersionTLS13, math.MaxUint16)
 }
 
-// SignatureAlgorithms returns supported signature algorithms by public key of leaf certificate.
+// SignatureAlgorithms returns supported handshake signature algorithms by public key of leaf certificate.
 func (cert *Certificate) SignatureAlgorithms(version uint16) ([]SignatureScheme, error) {
 	x509Cert, err := cert.leaf()
 	if err != nil {
@@ -180,15 +181,12 @@ func (cert *Certificate) SignatureAlgorithms(version uint16) ([]SignatureScheme,
 	}
 
 	supportedAlgs := signatureSchemesForPublicKey(version, x509Cert.PublicKey)
-	if version >= VersionTLS13 {
-		supportedAlgs = slices.DeleteFunc(supportedAlgs, func(sigAlg SignatureScheme) bool {
-			// TLS 1.3 removed support for PKCS#1 v1.5 and SHA-1 signatures.
-			return isDisabledSignatureAlgorithm(version, sigAlg, false)
-		})
-	}
+	supportedAlgs = slices.DeleteFunc(supportedAlgs, func(sigAlg SignatureScheme) bool {
+		return isDisabledSignatureAlgorithm(version, sigAlg, sigAlgHandshake)
+	})
 	if cert.SupportedSignatureAlgorithms != nil {
 		supportedAlgs = slices.DeleteFunc(supportedAlgs, func(sigAlg SignatureScheme) bool {
-			return !isSupportedSignatureAlgorithm(sigAlg, cert.SupportedSignatureAlgorithms)
+			return !isSupportedAlgorithm(sigAlg, cert.SupportedSignatureAlgorithms)
 		})
 	}
 	return supportedAlgs, nil
@@ -225,7 +223,7 @@ func (cert *Certificate) NewDelegatedCredential(isClient bool, notAfter time.Tim
 			cert.PrivateKey))
 	}
 
-	if !isSupportedSignatureAlgorithm(algorithm, signatureSchemesForPublicKey(VersionTLS13, x509Cert.PublicKey)) {
+	if !isSupportedAlgorithm(algorithm, signatureSchemesForPublicKey(VersionTLS13, x509Cert.PublicKey)) {
 		return fail(errors.New("tls: delegated credential used with invalid signature algorithm"))
 	}
 
@@ -402,7 +400,7 @@ func (cert *Certificate) DelegatedCredentialKeyPair(dcPEMBlock, keyPEMBlock []by
 		return fail(err)
 	}
 
-	if !isSupportedSignatureAlgorithm(delegatedCredential.Algorithm, signatureSchemesForPublicKey(VersionTLS13, x509Cert.PublicKey)) {
+	if !isSupportedAlgorithm(delegatedCredential.Algorithm, signatureSchemesForPublicKey(VersionTLS13, x509Cert.PublicKey)) {
 		return fail(errors.New("tls: delegated credential used with invalid signature algorithm"))
 	}
 

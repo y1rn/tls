@@ -928,7 +928,7 @@ func TestCloneNonFuncFields(t *testing.T) {
 			f.Set(reflect.ValueOf(true))
 		case "CertificateCompressionPreferences":
 			f.Set(reflect.ValueOf([]CertificateCompressionAlgorithm{Zlib}))
-		case "SignatureAlgorithmsPreferences", "DelegatedCredentialPreferences":
+		case "SignatureAlgorithmsPreferences", "SignatureAlgorithmsCertPreferences", "DelegatedCredentialPreferences":
 			f.Set(reflect.ValueOf([]SignatureScheme{PKCS1WithSHA1}))
 		case "RootCAs", "ClientCAs":
 			f.Set(reflect.ValueOf(x509.NewCertPool()))
@@ -1518,7 +1518,7 @@ func TestClientHelloInfo_SupportsCertificate(t *testing.T) {
 			SupportedPoints:   []uint8{1},
 			SignatureSchemes:  []SignatureScheme{ECDSAWithP256AndSHA256},
 			SupportedVersions: []uint16{VersionTLS12},
-		}, "only incompatible point formats"},
+		}, "client doesn't support ECDHE, can only use legacy RSA key exchange"},
 		{testECDSAP256Cert, &ClientHelloInfo{
 			CipherSuites:      []uint16{TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
 			SupportedCurves:   []CurveID{CurveP384, CurveP256},
@@ -1548,7 +1548,7 @@ func TestClientHelloInfo_SupportsCertificate(t *testing.T) {
 			SupportedPoints:   []uint8{pointFormatUncompressed},
 			SignatureSchemes:  []SignatureScheme{Ed25519},
 			SupportedVersions: []uint16{VersionTLS12},
-		}, "doesn't support ECDHE"},
+		}, ""},
 
 		{testRSA2048Cert, &ClientHelloInfo{
 			CipherSuites:      []uint16{TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA},
@@ -2392,7 +2392,7 @@ func TestSupportedSignatureAlgorithmsCert(t *testing.T) {
 		{VersionTLS10, VersionTLS13},
 	} {
 		t.Run(VersionName(tt.minVers)+"-"+VersionName(tt.maxVers), func(t *testing.T) {
-			got := supportedSignatureAlgorithmsCert(tt.minVers, tt.maxVers)
+			got := defaultSignatureAlgorithmsCert(tt.minVers, tt.maxVers)
 			if !slices.Equal(got, want) {
 				t.Errorf("supportedSignatureAlgorithmsCert = %v, want %v", got, want)
 			}
@@ -2408,8 +2408,8 @@ func TestSupportedSignatureAlgorithmsCert(t *testing.T) {
 // ML-DSA is omitted from signature_algorithms_cert for middlebox compatibility.
 func TestSupportedSignatureAlgorithmsMLDSAGating(t *testing.T) {
 	mldsaSchemes := []SignatureScheme{MLDSA44, MLDSA65, MLDSA87}
-	tls12Only := supportedSignatureAlgorithms(VersionTLS12, VersionTLS12)
-	tls12OnlyCert := supportedSignatureAlgorithmsCert(VersionTLS12, VersionTLS12)
+	tls12Only := defaultSignatureAlgorithms(VersionTLS12, VersionTLS12)
+	tls12OnlyCert := defaultSignatureAlgorithmsCert(VersionTLS12, VersionTLS12)
 	for _, s := range mldsaSchemes {
 		if slices.Contains(tls12Only, s) {
 			t.Errorf("supportedSignatureAlgorithms(TLS12, TLS12) contains %v; ML-DSA must not be advertised in TLS 1.2", s)
@@ -2418,9 +2418,9 @@ func TestSupportedSignatureAlgorithmsMLDSAGating(t *testing.T) {
 			t.Errorf("supportedSignatureAlgorithmsCert(TLS12, TLS12) contains %v; ML-DSA must not be advertised in TLS 1.2", s)
 		}
 	}
-	tls13Only := supportedSignatureAlgorithms(VersionTLS13, VersionTLS13)
-	tls12And13 := supportedSignatureAlgorithms(VersionTLS12, VersionTLS13)
-	tls13OnlyCert := supportedSignatureAlgorithmsCert(VersionTLS13, VersionTLS13)
+	tls13Only := defaultSignatureAlgorithms(VersionTLS13, VersionTLS13)
+	tls12And13 := defaultSignatureAlgorithms(VersionTLS12, VersionTLS13)
+	tls13OnlyCert := defaultSignatureAlgorithmsCert(VersionTLS13, VersionTLS13)
 	for _, s := range mldsaSchemes {
 		if !slices.Contains(tls13Only, s) {
 			t.Errorf("supportedSignatureAlgorithms(TLS13, TLS13) is missing %v", s)

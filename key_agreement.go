@@ -156,13 +156,20 @@ type ecdheKeyAgreement struct {
 }
 
 func (ka *ecdheKeyAgreement) generateServerKeyExchange(config *Config, cert *Certificate, clientHello *clientHelloMsg, hello *serverHelloMsg) (*serverKeyExchangeMsg, error) {
+selectCurve:
 	for _, c := range config.curvePreferences(ka.version) {
-		if !isECDHEKeyExchange(c) {
+		switch {
+		case !isECDHEKeyExchange(c):
 			continue
-		}
-		if slices.Contains(clientHello.supportedCurves, c) {
+		case len(clientHello.supportedCurves) == 0:
+			// If the client didn't send a supported curves extension, we can use any curve we want.
+			// pick the first one from the server's preference list.
+			// See RFC 4492, Section 5.1.1.
 			ka.curveID = c
-			break
+			break selectCurve
+		case slices.Contains(clientHello.supportedCurves, c):
+			ka.curveID = c
+			break selectCurve
 		}
 	}
 
@@ -295,7 +302,14 @@ func (ka *ecdheKeyAgreement) processServerKeyExchange(config *Config, clientHell
 		return errServerKeyExchange
 	}
 
-	if !slices.Contains(clientHello.supportedCurves, ka.curveID) {
+	switch {
+	case ka.curveID == 0:
+		return errors.New("tls: server selected unsupported curve")
+	case len(clientHello.supportedCurves) == 0:
+		if !slices.Contains(config.curvePreferences(ka.version), ka.curveID) {
+			return errors.New("tls: server selected unsupported curve")
+		}
+	case !slices.Contains(clientHello.supportedCurves, ka.curveID):
 		return errors.New("tls: server selected unoffered curve")
 	}
 
@@ -321,7 +335,7 @@ func (ka *ecdheKeyAgreement) processServerKeyExchange(config *Config, clientHell
 	var sigType uint8
 	var sigHash crypto.Hash
 	if ka.version >= VersionTLS12 {
-		if !isSupportedSignatureAlgorithm(ka.signatureAlgorithm, clientHello.supportedSignatureAlgorithms) {
+		if !isSupportedAlgorithm(ka.signatureAlgorithm, clientHello.supportedSignatureAlgorithms) {
 			return errors.New("tls: certificate used with invalid signature algorithm")
 		}
 		sigType, sigHash, err = typeAndHashFromSignatureScheme(ka.signatureAlgorithm)

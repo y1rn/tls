@@ -6,6 +6,7 @@ package tls
 
 import (
 	"bytes"
+	"cmp"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -298,6 +299,23 @@ func signatureSchemesForPublicKeyDC(pub crypto.PublicKey) []SignatureScheme {
 	}
 }
 
+func signatureSchemePreference(sigAlg SignatureScheme) int {
+	sigType, sigHash, err := typeAndHashFromSignatureScheme(sigAlg)
+	if err != nil {
+		return 0
+	}
+
+	// SHA-1 < PKCS#1 < any
+	if sigHash == crypto.SHA1 {
+		return 2
+	}
+	if sigType == signaturePKCS1v15 {
+		return 1
+	}
+
+	return 0
+}
+
 // selectSignatureScheme picks a SignatureScheme from the peer's preference list
 // that works with the selected certificate. It's only called for protocol
 // versions that support signature algorithms, so TLS 1.2 and 1.3.
@@ -309,13 +327,12 @@ func selectSignatureScheme(vers uint16, c *Certificate, peerAlgs []SignatureSche
 	supportedAlgs := signatureSchemesForPublicKey(vers, priv.Public())
 	if c.SupportedSignatureAlgorithms != nil {
 		supportedAlgs = slices.DeleteFunc(supportedAlgs, func(sigAlg SignatureScheme) bool {
-			return !isSupportedSignatureAlgorithm(sigAlg, c.SupportedSignatureAlgorithms)
+			return !isSupportedAlgorithm(sigAlg, c.SupportedSignatureAlgorithms)
 		})
 	}
-	// Filter out any unsupported signature algorithms, for example due to
-	// FIPS 140-3 policy, tlssha1=0, or protocol version.
+	// Filter out any unsupported signature algorithms.
 	supportedAlgs = slices.DeleteFunc(supportedAlgs, func(sigAlg SignatureScheme) bool {
-		return isDisabledSignatureAlgorithm(vers, sigAlg, false)
+		return isDisabledSignatureAlgorithm(vers, sigAlg, sigAlgHandshake)
 	})
 	if len(supportedAlgs) == 0 {
 		return 0, unsupportedCertificateError(c)
@@ -324,14 +341,19 @@ func selectSignatureScheme(vers uint16, c *Certificate, peerAlgs []SignatureSche
 		// For TLS 1.2, if the client didn't send signature_algorithms then we
 		// can assume that it supports SHA1. See RFC 5246, Section 7.4.1.4.1.
 		// RFC 9155 made signature_algorithms mandatory in TLS 1.2.
-		//
-		// NOTE: SHA1 was disabled.
-		return 0, errors.New("tls: missing signature_algorithms from TLS 1.2 peer")
+
+		// We don't using GODEBUG, So keep it enabled for older endpoints.
+		peerAlgs = []SignatureScheme{PKCS1WithSHA1, ECDSAWithSHA1}
 	}
+
+	// Sort the peer's signature algorithms by preference, so we can pick the strongest one that works with our certificate.
+	slices.SortStableFunc(peerAlgs, func(a, b SignatureScheme) int {
+		return cmp.Compare(signatureSchemePreference(a), signatureSchemePreference(b))
+	})
 	// Pick signature scheme in the peer's preference order, as our
 	// preference order is not configurable.
 	for _, preferredAlg := range peerAlgs {
-		if isSupportedSignatureAlgorithm(preferredAlg, supportedAlgs) {
+		if isSupportedAlgorithm(preferredAlg, supportedAlgs) {
 			return preferredAlg, nil
 		}
 	}

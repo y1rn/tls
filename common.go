@@ -174,51 +174,87 @@ const (
 	FFDHE4096                CurveID = 258
 	FFDHE6144                CurveID = 259
 	FFDHE8192                CurveID = 260
+	MLKEM512                 CurveID = 512
 	MLKEM768                 CurveID = 513
 	MLKEM1024                CurveID = 514
+	SecP256r1MLKEM512        CurveID = 4585
+	MLKEM512X25519           CurveID = 4586
 	X25519MLKEM768           CurveID = 4588
 	SecP256r1MLKEM768        CurveID = 4587
 	SecP384r1MLKEM1024       CurveID = 4589
 	CurveSM2MLKEM768         CurveID = 4590
-	SecP384r1Kyber768OQS     CurveID = 12092
+	SecP384r1Kyber768OQS     CurveID = 12092 // not IANA assigned, used for early Microsoft Edge and liboqs
 	X25519Kyber768Draft00    CurveID = 25497
 	SecP256r1Kyber768Draft00 CurveID = 25498
 )
 
 func isECDHEKeyExchange(curve CurveID) bool {
-	return curve == X25519 || curve == CurveP256 || curve == CurveP384 || curve == CurveP521
+	switch curve {
+	case X25519:
+	case CurveP256, CurveP384, CurveP521:
+		// NIST curves
+	default:
+		return false
+	}
+	return true
 }
 
 func isTLS13OnlyKeyExchange(curve CurveID) bool {
 	switch curve {
-	case MLKEM768, MLKEM1024,
-		X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, CurveSM2MLKEM768,
-		X25519Kyber768Draft00, SecP256r1Kyber768Draft00,
-		SecP384r1Kyber768OQS:
-		return true
+	case MLKEM512, MLKEM768, MLKEM1024:
+		// ML-KEM only
+	case MLKEM512X25519, SecP256r1MLKEM512:
+		// ML-KEM-512 hybrid
+	case X25519MLKEM768, SecP256r1MLKEM768, CurveSM2MLKEM768:
+		// ML-KEM-768 hybrid
+	case SecP384r1MLKEM1024:
+		// ML-KEM-1024 hybrid
+	case X25519Kyber768Draft00, SecP256r1Kyber768Draft00:
+		// Kyber-768 hybrid
+	case SecP384r1Kyber768OQS:
+		// Kyber-768 hybrid (not IANA assigned)
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 func isPQKeyExchange(curve CurveID) bool {
 	switch curve {
-	case MLKEM768, MLKEM1024,
-		X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, CurveSM2MLKEM768,
-		X25519Kyber768Draft00, SecP256r1Kyber768Draft00,
-		SecP384r1Kyber768OQS:
-		return true
+	case MLKEM512, MLKEM768, MLKEM1024:
+		// ML-KEM only
+	case MLKEM512X25519, SecP256r1MLKEM512:
+		// ML-KEM-512 hybrid
+	case X25519MLKEM768, SecP256r1MLKEM768, CurveSM2MLKEM768:
+		// ML-KEM-768 hybrid
+	case SecP384r1MLKEM1024:
+		// ML-KEM-1024 hybrid
+	case X25519Kyber768Draft00, SecP256r1Kyber768Draft00:
+		// Kyber-768 hybrid
+	case SecP384r1Kyber768OQS:
+		// Kyber-768 hybrid (not IANA assigned)
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 func isHybridKeyExchange(curve CurveID) bool {
 	switch curve {
-	case X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, CurveSM2MLKEM768,
-		X25519Kyber768Draft00, SecP256r1Kyber768Draft00,
-		SecP384r1Kyber768OQS:
-		return true
+	case MLKEM512X25519, SecP256r1MLKEM512:
+		// ML-KEM-512 hybrid
+	case X25519MLKEM768, SecP256r1MLKEM768, CurveSM2MLKEM768:
+		// ML-KEM-768 hybrid
+	case SecP384r1MLKEM1024:
+		// ML-KEM-1024 hybrid
+	case X25519Kyber768Draft00, SecP256r1Kyber768Draft00:
+		// Kyber-768 hybrid
+	case SecP384r1Kyber768OQS:
+		// Kyber-768 hybrid (not IANA assigned)
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 // TLS 1.3 Key Share. See RFC 8446, Section 4.2.8.
@@ -1001,9 +1037,14 @@ type Config struct {
 	CertificateCompressionPreferences []CertificateCompressionAlgorithm
 
 	// SignatureAlgorithmsPreferences contains the signature algorithms that
-	// will be used in an handshake, in preference order. If empty, the default
-	// will be used.
+	// will be used in an handshake, in preference order.
+	// If empty, the default will be used.
 	SignatureAlgorithmsPreferences []SignatureScheme
+
+	// SignatureAlgorithmsCertPreferences contains the signature algorithms that
+	// will be used for certificate signatures, in preference order.
+	// If empty, the default will be used.
+	SignatureAlgorithmsCertPreferences []SignatureScheme
 
 	// DelegatedCredential is true if the client or server is willing
 	// to negotiate the delegated credential extension.
@@ -1013,7 +1054,8 @@ type Config struct {
 	DelegatedCredential bool
 
 	// DelegatedCredentialPreferences contains the signature algorithms that
-	// will be used in an handshake for delegated credential, in preference order.
+	// will be used for delegated credential, in preference order.
+	//
 	// If empty, the default will be used.
 	DelegatedCredentialPreferences []SignatureScheme
 
@@ -1312,6 +1354,7 @@ func (c *Config) Clone() *Config {
 		CertificateCompressionDisabled:      c.CertificateCompressionDisabled,
 		CertificateCompressionPreferences:   c.CertificateCompressionPreferences,
 		SignatureAlgorithmsPreferences:      c.SignatureAlgorithmsPreferences,
+		SignatureAlgorithmsCertPreferences:  c.SignatureAlgorithmsCertPreferences,
 		DelegatedCredential:                 c.DelegatedCredential,
 		DelegatedCredentialPreferences:      c.DelegatedCredentialPreferences,
 		MaxRecordSize:                       c.MaxRecordSize,
@@ -1523,9 +1566,7 @@ const roleServer = false
 // highest to lowest (and hence also in preference order).
 func (c *Config) supportedVersions(isClient, isQUIC bool) []uint16 {
 	if c != nil && c.SupportedVersions != nil {
-		versions := slices.Clone(c.SupportedVersions)
-		c.setupGREASE(versions)
-		return versions
+		return c.setupGREASE(c.SupportedVersions)
 	}
 
 	versions := make([]uint16, 0, len(supportedVersions))
@@ -1638,52 +1679,44 @@ func (c *Config) curveEnabled(version uint16, x CurveID) bool {
 	return true
 }
 
-func (c *Config) certificateCompressionPreferences() []CertificateCompressionAlgorithm {
+func (c *Config) certificateCompressionPreferences(maxVersion uint16) []CertificateCompressionAlgorithm {
 	if c.CertificateCompressionDisabled {
 		return nil
 	}
 
 	if len(c.CertificateCompressionPreferences) > 0 {
-		algs := slices.Clone(c.CertificateCompressionPreferences)
-		c.setupGREASE(algs)
-		return algs
+		return c.setupGREASE(c.CertificateCompressionPreferences)
 	}
 
-	return supportedCertificateCompressionAlgorithms()
+	return defaultCertificateCompressionAlgorithms(maxVersion)
 }
 
 func (c *Config) signatureAlgorithmsPreferences(minVers, maxVers uint16) []SignatureScheme {
 	if len(c.SignatureAlgorithmsPreferences) > 0 {
-		sigAlgs := slices.Clone(c.SignatureAlgorithmsPreferences)
-		c.setupGREASE(sigAlgs)
-		return sigAlgs
+		return c.setupGREASE(c.SignatureAlgorithmsPreferences)
 	}
 
-	return supportedSignatureAlgorithms(minVers, maxVers)
+	return defaultSignatureAlgorithms(minVers, maxVers)
 }
 
 func (c *Config) signatureAlgorithmsCertPreferences(minVers, maxVers uint16) []SignatureScheme {
-	if len(c.SignatureAlgorithmsPreferences) > 0 {
-		sigAlgs := slices.Clone(c.SignatureAlgorithmsPreferences)
-		c.setupGREASE(sigAlgs)
-		return sigAlgs
+	if len(c.SignatureAlgorithmsCertPreferences) > 0 {
+		return c.setupGREASE(c.SignatureAlgorithmsCertPreferences)
 	}
 
-	return supportedSignatureAlgorithmsCert(minVers, maxVers)
+	return defaultSignatureAlgorithmsCert(minVers, maxVers)
 }
 
-func (c *Config) delegatedCredentialPreferences() []SignatureScheme {
+func (c *Config) delegatedCredentialPreferences(minVers, maxVers uint16) []SignatureScheme {
 	if !c.DelegatedCredential {
 		return nil
 	}
 
 	if len(c.DelegatedCredentialPreferences) > 0 {
-		sigAlgs := slices.Clone(c.DelegatedCredentialPreferences)
-		c.setupGREASE(sigAlgs)
-		return sigAlgs
+		return c.setupGREASE(c.DelegatedCredentialPreferences)
 	}
 
-	return supportedSignatureAlgorithmsDC()
+	return defaultSignatureAlgorithmsDC(minVers, maxVers)
 }
 
 // mutualVersion returns the protocol version to use given the advertised
@@ -1838,10 +1871,7 @@ func (chi *ClientHelloInfo) SupportsCertificate(c *Certificate) error {
 	}
 
 	// The only signed key exchange we support is ECDHE.
-	ecdheSupported, err := supportsECDHE(config, vers, chi.SupportedCurves, chi.SupportedPoints)
-	if err != nil {
-		return err
-	}
+	ecdheSupported := supportsECDHE(config, vers, chi.SupportedCurves, chi.SupportedPoints)
 	if !ecdheSupported {
 		return supportsRSAFallback(errors.New("client doesn't support ECDHE, can only use legacy RSA key exchange"))
 	}
@@ -2222,108 +2252,117 @@ func unexpectedMessageError(wanted, got any) error {
 	return fmt.Errorf("tls: received unexpected handshake message of type %T when waiting for %T", got, wanted)
 }
 
-// supportedCertificateCompressionAlgorithms returns the supported compression algorithms for
-// the certificate, to advertise in ClientHello and CertificateRequest messages.
-func supportedCertificateCompressionAlgorithms() []CertificateCompressionAlgorithm {
-	return defaultCertificateCompressionAlgorithms()
-}
-
-func isSupportedCertificateCompressionAlgorithms(algorithm CertificateCompressionAlgorithm, supportedAlgorithms []CertificateCompressionAlgorithm) bool {
-	if isGREASE(algorithm) {
+func isSupportedAlgorithm[T CertificateCompressionAlgorithm | SignatureScheme](alg T, supportedAlgorithms []T) bool {
+	if isGREASE(alg) {
 		return false
 	}
 
-	return slices.Contains(supportedAlgorithms, algorithm)
+	return slices.Contains(supportedAlgorithms, alg)
+}
+
+// supportedCertificateCompressionAlgorithms returns the supported compression algorithms for
+// the certificate, to advertise in ClientHello and CertificateRequest messages.
+func supportedCertificateCompressionAlgorithms() []CertificateCompressionAlgorithm {
+	return []CertificateCompressionAlgorithm{
+		Zlib,
+		Brotli,
+		Zstd,
+	}
 }
 
 var testingOnlySupportedSignatureAlgorithms []SignatureScheme
 
-// supportedSignatureAlgorithms returns the supported signature algorithms for
-// the given range of TLS versions, to advertise in ClientHello and
-// CertificateRequest messages. An algorithm is included if it is enabled at any
-// version in the range.
-func supportedSignatureAlgorithms(minVers, maxVers uint16) []SignatureScheme {
-	sigAlgs := defaultSupportedSignatureAlgorithms()
+// supportedSignatureAlgorithms returns the signature and hash algorithms that
+// the code advertises and supports in a TLS 1.2+ ClientHello and in a TLS 1.2+
+// CertificateRequest. The two fields are merged to match with TLS 1.3.
+// Note that in TLS 1.2, the ECDSA algorithms are not constrained to P-256, etc.
+func supportedSignatureAlgorithms() []SignatureScheme {
 	if testingOnlySupportedSignatureAlgorithms != nil {
-		sigAlgs = slices.Clone(testingOnlySupportedSignatureAlgorithms)
+		return slices.Clone(testingOnlySupportedSignatureAlgorithms)
 	}
-	return slices.DeleteFunc(sigAlgs, func(s SignatureScheme) bool {
-		for v := minVers; v <= maxVers; v++ {
-			if !isDisabledSignatureAlgorithm(v, s, false) {
-				return false
-			}
-		}
-		return true
-	})
+
+	return []SignatureScheme{
+		MLDSA44,
+		MLDSA65,
+		MLDSA87,
+		PSSWithSHA256,
+		ECDSAWithP256AndSHA256,
+		Ed25519,
+		PSSWithSHA384,
+		PSSWithSHA512,
+		PKCS1WithSHA256,
+		PKCS1WithSHA384,
+		PKCS1WithSHA512,
+		ECDSAWithP384AndSHA384,
+		ECDSAWithP521AndSHA512,
+		PKCS1WithSHA1,
+		ECDSAWithSHA1,
+	}
 }
 
-// supportedSignatureAlgorithmsDC returns the supported signature algorithms for
-// the delegated credential, to advertise in ClientHello and
-// CertificateRequest messages.
-func supportedSignatureAlgorithmsDC() []SignatureScheme {
-	return defaultSupportedSignatureAlgorithmsDC()
-}
+// A sigAlgUse is a purpose a signature algorithm can be enabled for.
+type sigAlgUse int
 
-func isDisabledSignatureAlgorithm(version uint16, s SignatureScheme, isCert bool) bool {
+const (
+	// sigAlgHandshake is a signature in a handshake message.
+	sigAlgHandshake sigAlgUse = iota
+	// sigAlgCertificate is a signature in a certificate.
+	sigAlgCertificate
+	// sigAlgDelegatedCredential is a signature in a delegated credential.
+	sigAlgDelegatedCredential
+)
+
+func isDisabledSignatureAlgorithm(version uint16, s SignatureScheme, use sigAlgUse) bool {
 	switch s {
 	case MLDSA44, MLDSA65, MLDSA87:
-		// Omit ML-DSA from signature_algorithms_cert in Go 1.27 to work
-		// around non-compliant middleboxes. See https://go.dev/issue/82536.
-		if isCert {
-			return true
-		}
-		// ML-DSA codepoints are only defined for TLS 1.3.
+		// ML-DSA is only supported in TLS 1.3.
 		if version < VersionTLS13 {
 			return true
 		}
 	}
 
-	// For the _cert extension we also include SHA-1 and PKCS#1 v1.5,
-	// because it's more likely that something on our side will be
-	// willing to accept a *-with-SHA1 certificate (e.g. with a custom
-	// VerifyConnection or by a direct match with the CertPool), than that the
-	// peer would have a better certificate but is just choosing not to send it.
-	// crypto/x509 will refuse to verify important SHA-1 signatures anyway.
-	if isCert {
-		return false
-	}
+	switch use {
+	case sigAlgHandshake:
+		// The signature_algorithms extension, lists every remaining algorithm at any
+		// TLS version, including SHA-1 and PKCS#1 v1.5, in case something on our
+		// side accepts such a certificate (e.g. a custom VerifyConnection or a
+		// direct match with the CertPool).
+		if version < VersionTLS13 {
+			return false
+		}
 
-	// TLS 1.3 removed support for PKCS#1 v1.5 and SHA-1 signatures.
-	if version > VersionTLS12 {
+		// TLS 1.3 removed support for PKCS#1 v1.5 and SHA-1 signatures.
 		sigType, sigHash, _ := typeAndHashFromSignatureScheme(s)
 		if sigType == signaturePKCS1v15 || sigHash == crypto.SHA1 {
 			return true
 		}
-	} else {
-		_, sigHash, _ := typeAndHashFromSignatureScheme(s)
-		if sigHash == crypto.SHA1 {
+
+		return false
+	case sigAlgCertificate:
+		// The signature_algorithms_cert extension, lists every remaining algorithm at any
+		// TLS version, including SHA-1 and PKCS#1 v1.5, in case something on our
+		// side accepts such a certificate (e.g. a custom VerifyConnection or a
+		// direct match with the CertPool).
+		return false
+	case sigAlgDelegatedCredential:
+		// Delegated credentials are only supported in TLS 1.3+
+		if version < VersionTLS13 {
 			return true
 		}
-	}
-
-	return false
-}
-
-// supportedSignatureAlgorithmsCert returns the algorithms to advertise for
-// signatures in certificates.
-func supportedSignatureAlgorithmsCert(minVers, maxVers uint16) []SignatureScheme {
-	sigAlgs := defaultSupportedSignatureAlgorithms()
-	return slices.DeleteFunc(sigAlgs, func(s SignatureScheme) bool {
-		for v := minVers; v <= maxVers; v++ {
-			if !isDisabledSignatureAlgorithm(v, s, true) {
-				return false
-			}
+		// TLS 1.3 removed support for PKCS#1 v1.5 and SHA-1 signatures.
+		sigType, sigHash, _ := typeAndHashFromSignatureScheme(s)
+		if sigType == signaturePKCS1v15 || sigHash == crypto.SHA1 {
+			return true
 		}
-		return true
-	})
-}
+		// Delegated credentials removed support for RSAPSS signatures.
+		if sigType == signatureRSAPSS {
+			return true
+		}
 
-func isSupportedSignatureAlgorithm(sigAlg SignatureScheme, supportedSignatureAlgorithms []SignatureScheme) bool {
-	if isGREASE(sigAlg) {
 		return false
+	default:
+		panic("unknown sigAlgUse")
 	}
-
-	return slices.Contains(supportedSignatureAlgorithms, sigAlg)
 }
 
 // CertificateVerificationError is returned when certificate verification fails during the handshake.

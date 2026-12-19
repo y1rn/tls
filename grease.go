@@ -6,6 +6,7 @@ package tls
 
 import (
 	"io"
+	"slices"
 
 	"gitlab.com/go-extension/tls/internal/byteorder"
 )
@@ -42,7 +43,8 @@ func GREASE[T ~uint16](v T) bool {
 	return isGREASE(v)
 }
 
-func (c *Config) setupGREASE[T ~uint16](s []T) {
+func (c *Config) setupGREASE[T ~uint16](s []T) []T {
+	s = slices.Clone(s)
 	for i := range s {
 		if !isGREASE(s[i]) {
 			continue
@@ -50,4 +52,5 @@ func (c *Config) setupGREASE[T ~uint16](s []T) {
 
 		s[i] = c.GREASE[T]()
 	}
+	return s
 }

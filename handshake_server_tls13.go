@@ -201,7 +201,7 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 	switch {
 	case c.config.PreferCipherSuites:
 		preferenceOrder = c.config.CipherSuites
-	case !hasAESGCMHardwareSupport, !isAESGCMPreferred(hs.clientHello.cipherSuites):
+	case !isAESGCMPreferred(hs.clientHello.cipherSuites):
 		preferenceOrder = defaultCipherSuitesTLS13NoAES
 	default:
 		preferenceOrder = defaultCipherSuitesTLS13
@@ -344,15 +344,13 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
 		}
 	}
 
-	for _, algorithm := range c.config.certificateCompressionPreferences() {
-		if isGREASE(algorithm) {
+	for _, algorithm := range c.config.certificateCompressionPreferences(VersionTLS13) {
+		if !isSupportedAlgorithm(algorithm, hs.clientHello.supportedCompressionAlgorithmsCert) {
 			continue
 		}
 
-		if slices.Contains(hs.clientHello.supportedCompressionAlgorithmsCert, algorithm) {
-			hs.certificateCompressionAlgorithm = algorithm
-			break
-		}
+		hs.certificateCompressionAlgorithm = algorithm
+		break
 	}
 
 	c.serverName = hs.clientHello.serverName
@@ -603,11 +601,11 @@ func (hs *serverHandshakeStateTLS13) pickDelegatedCredential() bool {
 	}
 
 	for _, delegatedCredential := range hs.cert.DelegatedCredentials {
-		if !isSupportedSignatureAlgorithm(delegatedCredential.Algorithm, hs.clientHello.supportedSignatureAlgorithms) {
+		if !isSupportedAlgorithm(delegatedCredential.Algorithm, hs.clientHello.supportedSignatureAlgorithms) {
 			continue
 		}
 
-		if !isSupportedSignatureAlgorithm(delegatedCredential.Credential.CertVerifyAlgorithm, hs.clientHello.supportedSignatureAlgorithmsDC) {
+		if !isSupportedAlgorithm(delegatedCredential.Credential.CertVerifyAlgorithm, hs.clientHello.supportedSignatureAlgorithmsDC) {
 			continue
 		}
 
@@ -1007,15 +1005,21 @@ func (hs *serverHandshakeStateTLS13) sendServerCertificate() error {
 		certReq.ocspStapling = true
 		certReq.scts = true
 
-		certReq.supportedCompressionAlgorithmsCert = c.config.certificateCompressionPreferences()
+		certReq.supportedCompressionAlgorithmsCert = c.config.certificateCompressionPreferences(VersionTLS13)
 
-		supportedSignatureAlgorithms := slices.DeleteFunc(c.config.signatureAlgorithmsPreferences(c.vers, c.vers), func(s SignatureScheme) bool { return isDisabledSignatureAlgorithm(VersionTLS13, s, false) })
+		supportedSignatureAlgorithms := slices.DeleteFunc(c.config.signatureAlgorithmsPreferences(VersionTLS13, VersionTLS13), func(s SignatureScheme) bool {
+			return isDisabledSignatureAlgorithm(VersionTLS13, s, sigAlgHandshake)
+		})
 		certReq.supportedSignatureAlgorithms = supportedSignatureAlgorithms
 
-		supportedSignatureAlgorithmsCert := slices.DeleteFunc(c.config.signatureAlgorithmsCertPreferences(c.vers, c.vers), func(s SignatureScheme) bool { return isDisabledSignatureAlgorithm(0, s, true) })
+		supportedSignatureAlgorithmsCert := slices.DeleteFunc(c.config.signatureAlgorithmsCertPreferences(VersionTLS13, VersionTLS13), func(s SignatureScheme) bool {
+			return isDisabledSignatureAlgorithm(VersionTLS13, s, sigAlgCertificate)
+		})
 		certReq.supportedSignatureAlgorithmsCert = supportedSignatureAlgorithmsCert
 
-		supportedSignatureAlgorithmsDC := slices.DeleteFunc(c.config.delegatedCredentialPreferences(), func(s SignatureScheme) bool { return isDisabledSignatureAlgorithm(VersionTLS13, s, false) })
+		supportedSignatureAlgorithmsDC := slices.DeleteFunc(c.config.delegatedCredentialPreferences(VersionTLS13, VersionTLS13), func(s SignatureScheme) bool {
+			return isDisabledSignatureAlgorithm(VersionTLS13, s, sigAlgDelegatedCredential)
+		})
 		certReq.supportedSignatureAlgorithmsDC = supportedSignatureAlgorithmsDC
 
 		if c.config.ClientCAs != nil {
@@ -1428,7 +1432,7 @@ func (hs *serverHandshakeStateTLS13) readClientCertificate() error {
 			return errors.New("tls: client sent a compressed certificate message, but we did not offer")
 		}
 
-		if !isSupportedCertificateCompressionAlgorithms(msg.algorithm, hs.certReq.supportedCompressionAlgorithmsCert) {
+		if !isSupportedAlgorithm(msg.algorithm, hs.certReq.supportedCompressionAlgorithmsCert) {
 			c.sendAlert(alertIllegalParameter)
 			return errors.New("tls: client selected unsupported algorithm")
 		}
@@ -1484,13 +1488,13 @@ func (hs *serverHandshakeStateTLS13) readClientCertificate() error {
 				return err
 			}
 
-			if !isSupportedSignatureAlgorithm(delegatedCredential.Algorithm, supportedSignatureAlgorithms) ||
-				!isSupportedSignatureAlgorithm(delegatedCredential.Algorithm, publicKeySignatureAlgorithms) {
+			if !isSupportedAlgorithm(delegatedCredential.Algorithm, supportedSignatureAlgorithms) ||
+				!isSupportedAlgorithm(delegatedCredential.Algorithm, publicKeySignatureAlgorithms) {
 				c.sendAlert(alertIllegalParameter)
 				return errors.New("tls: certificate used with invalid signature algorithm")
 			}
 
-			if !isSupportedSignatureAlgorithm(delegatedCredential.Credential.CertVerifyAlgorithm, signatureSchemesForPublicKeyDC(delegatedCredential.Credential.PublicKey)) {
+			if !isSupportedAlgorithm(delegatedCredential.Credential.CertVerifyAlgorithm, signatureSchemesForPublicKeyDC(delegatedCredential.Credential.PublicKey)) {
 				c.sendAlert(alertIllegalParameter)
 				return errors.New("tls: delegated credential used with invalid signature algorithm")
 			}
@@ -1519,8 +1523,8 @@ func (hs *serverHandshakeStateTLS13) readClientCertificate() error {
 		}
 
 		// See RFC 8446, Section 4.4.3.
-		if !isSupportedSignatureAlgorithm(certVerify.signatureAlgorithm, supportedSignatureAlgorithms) ||
-			!isSupportedSignatureAlgorithm(certVerify.signatureAlgorithm, publicKeySignatureAlgorithms) {
+		if !isSupportedAlgorithm(certVerify.signatureAlgorithm, supportedSignatureAlgorithms) ||
+			!isSupportedAlgorithm(certVerify.signatureAlgorithm, publicKeySignatureAlgorithms) {
 			c.sendAlert(alertIllegalParameter)
 			return errors.New("tls: client certificate or delegated credential used with invalid signature algorithm")
 		}

@@ -284,6 +284,14 @@ var cipherSuitesTLS13 = []*cipherSuiteTLS13{ // TODO: replace with a map.
 	{TLS_SM4_CCM_SM3, 16, aeadSM4CCMTLS13, ehash.SM3},
 }
 
+func supportedCipherSuites(aesGCMPreferred bool) []uint16 {
+	if aesGCMPreferred {
+		return slices.Clone(cipherSuitesPreferenceOrder)
+	}
+
+	return slices.Clone(cipherSuitesPreferenceOrderNoAES)
+}
+
 // cipherSuitesPreferenceOrder is the order in which we'll select (on the
 // server) or advertise (on the client) TLS 1.0–1.2 cipher suites.
 //

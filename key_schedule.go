@@ -16,6 +16,7 @@ import (
 
 	sm2ecdh "github.com/emmansun/gmsm/ecdh"
 	"gitlab.com/CoiaPrant/lib/crypto/ffdh"
+	libmlkem "gitlab.com/CoiaPrant/lib/crypto/mlkem"
 	"gitlab.com/go-extension/tls/internal/tls13"
 )
 
@@ -77,13 +78,13 @@ func kyberSharedSecret(mlkemSharedSecret, ciphertext []byte) []byte {
 
 func curveForHybrid(id CurveID) CurveID {
 	switch id {
-	case X25519MLKEM768, X25519Kyber768Draft00:
+	case X25519MLKEM768, MLKEM512X25519, X25519Kyber768Draft00: // X25519 hybrid
 		return X25519
-	case SecP256r1MLKEM768, SecP256r1Kyber768Draft00:
+	case SecP256r1MLKEM768, SecP256r1MLKEM512, SecP256r1Kyber768Draft00: // SecP256r1 hybrid
 		return CurveP256
-	case SecP384r1MLKEM1024, SecP384r1Kyber768OQS:
+	case SecP384r1MLKEM1024, SecP384r1Kyber768OQS: // SecP384r1 hybrid
 		return CurveP384
-	case CurveSM2MLKEM768:
+	case CurveSM2MLKEM768: // CurveSM2 hybrid
 		return CurveSM2
 	default:
 		return id
@@ -130,10 +131,32 @@ func keyExchangeForCurveID(id CurveID) (keyExchange, error) {
 		return &ffdhKeyExchange{id, ffdh.FFDHE6144()}, nil
 	case FFDHE8192:
 		return &ffdhKeyExchange{id, ffdh.FFDHE8192()}, nil
+	case MLKEM512:
+		return &mlkemKeyExchange{id, newMLKEMPrivateKey512, newMLKEMPublicKey512}, nil
 	case MLKEM768:
 		return &mlkemKeyExchange{id, newMLKEMPrivateKey768, newMLKEMPublicKey768}, nil
 	case MLKEM1024:
 		return &mlkemKeyExchange{id, newMLKEMPrivateKey1024, newMLKEMPublicKey1024}, nil
+	case MLKEM512X25519:
+		// For MLKEM512X25519, the ML-KEM-512 encapsulation key comes first.
+		// See draft-rosomakho-tls-ecdhe-mlkem512-01, Section 4.1.
+		return &hybridKeyExchange{
+			id,
+			&ecdhKeyExchange{X25519, ecdh.X25519()},
+			&mlkemKeyExchange{MLKEM512, newMLKEMPrivateKey512, newMLKEMPublicKey512},
+			false, 32,
+			libmlkem.EncapsulationKeySize512, libmlkem.CiphertextSize512,
+		}, nil
+	case SecP256r1MLKEM512:
+		// For SecP256r1MLKEM512, the ECDH share comes first.
+		// See draft-rosomakho-tls-ecdhe-mlkem512-01, Section 4.2.
+		return &hybridKeyExchange{
+			id,
+			&ecdhKeyExchange{CurveP256, ecdh.P256()},
+			&mlkemKeyExchange{MLKEM512, newMLKEMPrivateKey512, newMLKEMPublicKey512},
+			true, 65,
+			libmlkem.EncapsulationKeySize512, libmlkem.CiphertextSize512,
+		}, nil
 	case X25519MLKEM768:
 		// For X25519MLKEM768, the ML-KEM-768 encapsulation key comes first.
 		// See RFC 10024, Section 4.1.

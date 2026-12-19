@@ -205,17 +205,17 @@ func (*clientHelloMsg) Generate(rand *rand.Rand, size int) reflect.Value {
 	}
 
 	if rand.Intn(10) > 5 {
-		m.supportedSignatureAlgorithms = supportedSignatureAlgorithms(VersionTLS12, VersionTLS13)
+		m.supportedSignatureAlgorithms = defaultSignatureAlgorithms(VersionTLS12, VersionTLS13)
 		m.exts = append(m.exts, &extensions.SignatureAlgorithms{})
 	}
 
 	if rand.Intn(10) > 5 {
-		m.supportedSignatureAlgorithmsCert = supportedSignatureAlgorithms(VersionTLS12, VersionTLS13)
+		m.supportedSignatureAlgorithmsCert = defaultSignatureAlgorithms(VersionTLS12, VersionTLS13)
 		m.exts = append(m.exts, &extensions.SignatureAlgorithmsCert{})
 	}
 
 	if rand.Intn(10) > 5 {
-		m.supportedSignatureAlgorithmsDC = supportedSignatureAlgorithmsDC()
+		m.supportedSignatureAlgorithmsDC = defaultSignatureAlgorithmsDC(VersionTLS12, VersionTLS13)
 		m.exts = append(m.exts, &extensions.DelegatedCredentials{})
 	}
 
@@ -574,15 +574,15 @@ func (*certificateRequestMsgTLS13) Generate(rand *rand.Rand, size int) reflect.V
 		m.exts = append(m.exts, &extensions.CompressedCertificate{})
 	}
 	if rand.Intn(10) > 5 {
-		m.supportedSignatureAlgorithms = supportedSignatureAlgorithms(VersionTLS12, VersionTLS13)
+		m.supportedSignatureAlgorithms = defaultSignatureAlgorithms(VersionTLS12, VersionTLS13)
 		m.exts = append(m.exts, &extensions.SignatureAlgorithms{})
 	}
 	if rand.Intn(10) > 5 {
-		m.supportedSignatureAlgorithmsCert = supportedSignatureAlgorithms(VersionTLS12, VersionTLS13)
+		m.supportedSignatureAlgorithmsCert = defaultSignatureAlgorithms(VersionTLS12, VersionTLS13)
 		m.exts = append(m.exts, &extensions.SignatureAlgorithmsCert{})
 	}
 	if rand.Intn(10) > 5 {
-		m.supportedSignatureAlgorithmsDC = supportedSignatureAlgorithmsDC()
+		m.supportedSignatureAlgorithmsDC = defaultSignatureAlgorithmsDC(VersionTLS12, VersionTLS13)
 		m.exts = append(m.exts, &extensions.DelegatedCredentials{})
 	}
 	if rand.Intn(10) > 5 {

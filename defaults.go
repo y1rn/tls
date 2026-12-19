@@ -5,6 +5,7 @@
 package tls
 
 import (
+	"crypto"
 	"slices"
 
 	"gitlab.com/go-extension/tls/extensions"
@@ -19,61 +20,6 @@ func defaultCurvePreferences() []CurveID {
 	return []CurveID{
 		X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024,
 		CurveP384, CurveP521, X25519, CurveP256,
-	}
-}
-
-// defaultSupportedSignatureAlgorithms returns the signature and hash algorithms that
-// the code advertises and supports in a TLS 1.2+ ClientHello and in a TLS 1.2+
-// CertificateRequest. The two fields are merged to match with TLS 1.3.
-// Note that in TLS 1.2, the ECDSA algorithms are not constrained to P-256, etc.
-func defaultSupportedSignatureAlgorithms() []SignatureScheme {
-	return []SignatureScheme{
-		MLDSA44,
-		MLDSA65,
-		MLDSA87,
-		PSSWithSHA256,
-		ECDSAWithP256AndSHA256,
-		Ed25519,
-		PSSWithSHA384,
-		PSSWithSHA512,
-		PKCS1WithSHA256,
-		PKCS1WithSHA384,
-		PKCS1WithSHA512,
-		ECDSAWithP384AndSHA384,
-		ECDSAWithP521AndSHA512,
-		PKCS1WithSHA1,
-		ECDSAWithSHA1,
-	}
-}
-
-// defaultSupportedSignatureAlgorithmsDC returns the signature and hash algorithms that
-// the code advertises as supported in a TLS 1.3 ClientHello and in a TLS 1.3
-// CertificateRequest. This excludes 'rsa_pss_rsae_' and 'rsa_pkc1s_' algorithms.
-func defaultSupportedSignatureAlgorithmsDC() []SignatureScheme {
-	return []SignatureScheme{
-		MLDSA44,
-		MLDSA65,
-		MLDSA87,
-		ECDSAWithP256AndSHA256,
-		Ed25519,
-		ECDSAWithP384AndSHA384,
-		ECDSAWithP521AndSHA512,
-	}
-}
-
-func defaultCertificateCompressionAlgorithms() []CertificateCompressionAlgorithm {
-	return []CertificateCompressionAlgorithm{
-		Zlib,
-		Brotli,
-		Zstd,
-	}
-}
-
-func supportedCipherSuites(aesGCMPreferred bool) []uint16 {
-	if aesGCMPreferred {
-		return slices.Clone(cipherSuitesPreferenceOrder)
-	} else {
-		return slices.Clone(cipherSuitesPreferenceOrderNoAES)
 	}
 }
 
@@ -102,6 +48,74 @@ var defaultCipherSuitesTLS13NoAES = []uint16{
 	TLS_AES_128_CCM_8_SHA256,
 	TLS_SM4_GCM_SM3,
 	TLS_SM4_CCM_SM3,
+}
+
+// defaultCertificateCompressionAlgorithms returns the supported certificate compression algorithms for
+// the given range of TLS versions, to advertise in CertificateRequest messages. An algorithm is included if it is enabled at any
+// version in the range.
+func defaultCertificateCompressionAlgorithms(maxVersion uint16) []CertificateCompressionAlgorithm {
+	if maxVersion < VersionTLS13 {
+		return nil
+	}
+	return supportedCertificateCompressionAlgorithms()
+}
+
+// defaultSignatureAlgorithms returns the supported signature algorithms for
+// the given range of TLS versions, to advertise in ClientHello and
+// CertificateRequest messages. An algorithm is included if it is enabled at any
+// version in the range.
+func defaultSignatureAlgorithms(minVers, maxVers uint16) []SignatureScheme {
+	sigAlgs := supportedSignatureAlgorithms()
+	return slices.DeleteFunc(sigAlgs, func(s SignatureScheme) bool {
+		// We don't advertise SHA-1 signatures in the signature_algorithms extension by default
+		// We don't use tlssha1 GODEBUG to control them, use SignatureSchemePrefer.
+		_, sigHash, _ := typeAndHashFromSignatureScheme(s)
+		if sigHash == crypto.SHA1 {
+			return true
+		}
+
+		for v := minVers; v <= maxVers; v++ {
+			if !isDisabledSignatureAlgorithm(v, s, sigAlgHandshake) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// defaultSignatureAlgorithmsCert returns the algorithms to advertise for
+// signatures in certificates.
+func defaultSignatureAlgorithmsCert(minVers, maxVers uint16) []SignatureScheme {
+	sigAlgs := supportedSignatureAlgorithms()
+	return slices.DeleteFunc(sigAlgs, func(s SignatureScheme) bool {
+		// Omit ML-DSA from signature_algorithms_cert to work around
+		// non-compliant middleboxes. See go.dev/issue/81199.
+		switch s {
+		case MLDSA44, MLDSA65, MLDSA87:
+			return true
+		}
+
+		for v := minVers; v <= maxVers; v++ {
+			if !isDisabledSignatureAlgorithm(v, s, sigAlgCertificate) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// defaultSignatureAlgorithmsDC returns the algorithms to advertise for
+// signatures in delegated credentials.
+func defaultSignatureAlgorithmsDC(minVers, maxVers uint16) []SignatureScheme {
+	sigAlgs := supportedSignatureAlgorithms()
+	return slices.DeleteFunc(sigAlgs, func(s SignatureScheme) bool {
+		for v := minVers; v <= maxVers; v++ {
+			if !isDisabledSignatureAlgorithm(v, s, sigAlgDelegatedCredential) {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 var defaultBehavior = &Behavior{
