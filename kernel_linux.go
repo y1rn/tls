@@ -205,6 +205,9 @@ func (c *Conn) setupRX(fd uintptr, crypto kernelCrypto) {
 	if crypto == nil {
 		return
 	}
+	if c.rawInput.Len() != 0 || c.hand.Len() != 0 {
+		return
+	}
 
 	err := syscall.SetsockoptString(int(fd), unix.SOL_TLS, _TLS_RX, crypto.String())
 	if err != nil {
@@ -318,7 +321,13 @@ func (c *Conn) readKernelRecord() (recordType, []byte, error) {
 	var n int
 	var err error
 	er := c.rawConn.Read(func(fd uintptr) bool {
-		n, err = recvmsg(int(fd), &msg, 0)
+		for {
+			n, err = recvmsg(int(fd), &msg, 0)
+			if err == unix.EINTR {
+				continue
+			}
+			break
+		}
 		if err != unix.EAGAIN {
 			return true
 		}
@@ -331,7 +340,9 @@ func (c *Conn) readKernelRecord() (recordType, []byte, error) {
 		return false
 	})
 	if er != nil {
-		c.sendAlert(alertInternalError)
+		if e, ok := er.(net.Error); ok && e.Temporary() {
+			return 0, nil, er
+		}
 		return 0, nil, c.in.setErrorLocked(er)
 	}
 	switch err {
@@ -343,6 +354,9 @@ func (c *Conn) readKernelRecord() (recordType, []byte, error) {
 	case syscall.EBADMSG:
 		return 0, nil, c.in.setErrorLocked(c.sendAlert(alertBadRecordMAC))
 	default:
+		if e, ok := err.(net.Error); ok && e.Temporary() {
+			return 0, nil, err
+		}
 		c.sendAlert(alertInternalError)
 		return 0, nil, c.in.setErrorLocked(err)
 	}
@@ -353,7 +367,7 @@ func (c *Conn) readKernelRecord() (recordType, []byte, error) {
 
 	c.platform.spliceError = nil
 
-	if cmsg.Level == unix.SOL_TLS && cmsg.Type == _TLS_GET_RECORD_TYPE {
+	if int(msg.Controllen) >= kernelCmsgLen && cmsg.Level == unix.SOL_TLS && cmsg.Type == _TLS_GET_RECORD_TYPE {
 		typ := recordType(buffer[unix.CmsgLen(0)])
 		return typ, data[:n], nil
 	}
@@ -387,7 +401,13 @@ func (c *Conn) writeKernelRecord(typ recordType, data []byte) (int, error) {
 	var n int
 	var err error
 	ew := c.rawConn.Write(func(fd uintptr) bool {
-		n, err = sendmsg(int(fd), &msg, 0)
+		for {
+			n, err = sendmsg(int(fd), &msg, 0)
+			if err == unix.EINTR {
+				continue
+			}
+			break
+		}
 		return err != unix.EAGAIN
 	})
 	if ew != nil {
@@ -510,6 +530,9 @@ func (c *Conn) WriteTo(w io.Writer) (int64, error) {
 		case errors.Is(err, syscall.EBADMSG):
 			return written, c.in.setErrorLocked(c.sendAlert(alertBadRecordMAC))
 		default:
+			if e, ok := err.(net.Error); ok && e.Temporary() {
+				return written, err
+			}
 			c.sendAlert(alertInternalError)
 			return written, c.in.setErrorLocked(err)
 		}
