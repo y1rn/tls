@@ -2,7 +2,7 @@ name: Sync and Release from gitlab.com/go-extension/tls
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+ #   - cron: '*/30 * * * *'
   workflow_dispatch:
 
 permissions:
